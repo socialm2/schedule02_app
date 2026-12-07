@@ -5068,6 +5068,8 @@ function renderFairScore() {
     `</div>` +
     // 가장 낮은 축 — 가중 평균에 가려진 축을 한 글자로. 견준 사람이 10명 밑이면 '인원 적음'도 함께(백분위는 서도 뜻이 흔들린다).
     (f.lowest ? `<p class="fair-lowest" data-fair-lowest="${escAttr(f.lowest.key)}">가장 낮은 축: <b class="${fairGradeClass(f.lowest.grade && f.lowest.grade.key)}">${esc(f.lowest.name)} ${Math.round(f.lowest.score)}</b>${f.few_people ? ` · <span class="warn-text">견준 사람 ${f.people}명 — 인원 적음</span>` : ""}</p>` : "") +
+    // 부담이 가장 큰 사람 — 평균이 고른 달에도 한 사람에게 몰릴 수 있어 따로 한 줄(엔진 fairscore.burden_view. 표는 그대로다)
+    (f.most_burdened ? `<p class="fair-lowest" id="fairTopBurden" data-top-burden="${escAttr(f.most_burdened.id)}">부담이 가장 큰 사람: <b>${esc(f.most_burdened.id)}</b> <span class="fair-top-why">${esc(String(f.most_burdened.text || "").split(" — ").slice(1).join(" — "))}</span></p>` : "") +
     // 면책은 한 줄 — 접힘 끝의 "낮아도 파트장이 그대로 두거나 고칩니다"와 같은 말이라 합쳤다(사용자 2026-11-16)
     `<p class="side-note fair-ref">참고용 점수입니다 — 필수 규칙과 별개라, 낮아도 병동 사정에 따라 그대로 두거나 고치면 됩니다.</p>` +
     // 축별 막대·추가 지표·변경량·누적 형평은 접힘 안에 — 늘 펼쳐 두면 종합을 본 뒤에도 여러 문단을 지나야 다음 칸이 나온다.
@@ -5167,6 +5169,9 @@ function renderBurdenSummary() {
   // 연속근무 초과를 뒤에 둔다. 세 가지까지만 펴 두고 나머지는 접는다(전부 볼 수 있다). 건수는 '사유 종류 수'다 — 사람 수가 아니다.
   const who = (id) => `<span class="who">${esc(id)}</span>`;
   const items = [];
+  // 같은 조건끼리 한쪽이 주말·야간·근무일·피로 모두 더 선 쌍(엔진 fairscore.burden_view) — 맞바꿀 자리를 찾는 실마리다
+  const pairs = (ST.fair && ST.fair.uneven_pairs) || [];
+  if (pairs.length) items.push(`<li id="unevenPairs"><b>같은 조건인데 모두 더 선 사람</b>(주말·야간·근무일·피로 — 차이가 가장 큰 상대와)<span class="burden-who">${pairs.map(p => esc(p.text)).join("<br>")}${(ST.fair.uneven_pairs_n || 0) > pairs.length ? `<br>외 ${ST.fair.uneven_pairs_n - pairs.length}명` : ""}</span></li>`);
   if (nightOff.length) items.push(`<li><b>야간이 목표와 다름</b><span class="burden-who">${nightOff.slice(0, 6).map(r => `${who(r.s.id)} ${r.nights}/${r.s.night_target}`).join(", ")}${nightOff.length > 6 ? ` 외 ${nightOff.length - 6}명` : ""}</span></li>`);
   if (wkTop.length) items.push(`<li><b>주말 근무 많음</b>(평균 ${wkMean.toFixed(1)}일)<span class="burden-who">${wkTop.map(r => `${who(r.s.id)} ${r.weekend}일`).join(", ")}</span></li>`);
   if (deOff.length) items.push(`<li><b>D·E 쏠림</b>(병동 D 비율 ${(ratio * 100).toFixed(0)}%)<span class="burden-who">${deOff.map(r => `${who(r.s.id)} D${r.dCnt}·E${r.eCnt}`).join(", ")}</span></li>`);
