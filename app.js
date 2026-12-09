@@ -3226,8 +3226,8 @@ delegateClick(gridContent, "button[data-view]", (b) => setViewOpt(b.dataset.view
 
 // 표 위 파일 작업줄 — 엑셀 수정본 되올리기 · 출력① · 출력② · 입력으로. 예전엔 오른쪽 패널 세 번째 화면쯤에 있어
 // 스크롤해야 나왔다. 파일 동작은 한 곳에 둔다(GPT UI 검토 §03). 번호는 그대로다 — 출력②가 다음 달 입력②다.
-// 되올리기가 맨 앞이고(사용자 2026-11-13), 월간 보고서는 실험 기능이라 여기 두지 않고 패널 '도움말 · 기타'에 둔다(같은 날 — 2026-11-25부터는
-// 관리자 비밀번호를 통과한 뒤에만 보인다).
+// 되올리기가 맨 앞이고(사용자 2026-11-13), 월간 보고서는 실험 기능이라 여기 두지 않고 패널 '도움말 · 기타'에 둔다(같은 날 — 2026-11-25에 관리자
+// 비밀번호 뒤로 갔다가 2026-12-09에 다시 누구에게나 보인다).
 // 단추 높이는 옆의 제목 글자 줄에 맞춘다 — 두 줄 높이 상자가 제목보다 커서 머리줄이 표를 밀었다.
 // 적용 안 한 편집이 있으면 못 받는 것은 그대로.
 function fileBarHtml() {
@@ -3733,7 +3733,7 @@ function toggleHighlight(sid) { setHighlight(HL_SID === sid ? null : sid); }
 // 확정 뒤 파트장이 받는 한 장짜리 보고서 — 화면 오른쪽 패널에 흩어진 것(검증·일별 인원·주말 명단·사람별
 // 집계·부담·원티드·고정 칸·야간 분포·점수표·로그)을 한 파일에 모아 인쇄·전달할 수 있게. 숫자는 전부
 // 화면과 같은 계산(burdenOf·dutyColumns·report)이라 따로 맞춰 볼 필요가 없다. 파일 하나(HTML)라 카톡으로
-// 보내도 열리고, 브라우저에서 인쇄하면 PDF가 된다. 여는 자리는 패널 '상세 자료' 탭 맨 아래 '도움말 · 기타'의 '월간 보고서 받기'다(2026-11-25부터 관리자 비밀번호를 통과한 뒤에만 보인다)
+// 보내도 열리고, 브라우저에서 인쇄하면 PDF가 된다. 여는 자리는 패널 '상세 자료' 탭 맨 아래 '도움말 · 기타'의 '월간 보고서 받기'다(누구에게나 보인다 — 2026-12-09)
 // (2026-11-13에 표 위 파일 줄로 올렸다가 같은 날 사용자가 되돌렸다 — 실험 기능이라 파일 줄에 둘 것이 아니다).
 function magazineHtml() {
   const r = ST.report || {}, days = ST.days, nd = ST.num_days;
@@ -4019,7 +4019,7 @@ async function makeVocFile() {
 }
 
 // ================================================================ 보고서 받기(실험 기능)
-// '도움말 · 기타 › 보고서 받기'(관리자 비밀번호를 통과한 뒤에만 보이는 줄) — 비밀번호를 넣으면 보고서 묶음(reports.enc)을 풀어 목록을 보여 주고, 하나씩 또는 zip 하나로
+// '도움말 · 기타 › 보고서 받기'(관리자 비밀번호를 통과한 뒤에만 보이는 줄) — 관리자 비밀번호로 바로 열리고(2026-12-09 — 다시 묻지 않는다. 묶음에 wrap이 없을 때만 보고서 비밀번호를 넣으면 보고서 묶음(reports.enc)을 풀어 목록을 보여 주고, 하나씩 또는 zip 하나로
 // 내려 준다(사용자 2026-11-22: "실험 기능 기타 쪽에 보고서 다운로드 만들어 놓고 비번 …"). 비밀번호가 맞는지는 여기서 견주지 않는다 —
 // 묶음이 그 비밀번호로 풀리는가가 곧 확인이다(platform.js openReportsBundle). 그래서 비밀번호도, 그 해시도 코드에 없다.
 // 한 번 푼 목록은 탭을 닫을 때까지 메모리에만 둔다(다시 열 때 또 묻지 않게). 기기에는 아무것도 저장하지 않는다.
@@ -4052,8 +4052,21 @@ function openReportsGate() {
   }
   bd.classList.add("show");
   renderReports("");
-  if (!REPORTS) document.getElementById("reportsPw").focus();
+  if (REPORTS) return;
+  // 관리자 비밀번호를 통과한 화면이면 그 비밀번호로 연다 — 또 묻지 않는다(사용자 2026-12-09). 묶음이 그렇게 구워져 있지 않으면
+  // (wrap 없음) 비밀번호 칸이 그대로 남는다.
+  if (ADMIN_PW != null) {
+    document.getElementById("reportsGate").style.display = "none";
+    renderReportsMsg("여는 중…");
+    openReportsBundle(null, ADMIN_PW).then((files) => {
+      if (files) { REPORTS = files; renderReports(`보고서 ${REPORTS.length}종 — 받은 HTML 파일은 브라우저에서 열립니다.`); }
+      else { renderReports("보고서 비밀번호를 넣어 주세요."); document.getElementById("reportsPw").focus(); }
+    }).catch((e) => { renderReports((e && e.message) || "보고서를 열지 못했습니다."); });
+    return;
+  }
+  document.getElementById("reportsPw").focus();
 }
+function renderReportsMsg(msg) { document.getElementById("reportsMsg").textContent = msg; }
 function renderReports(msg) {
   document.getElementById("reportsGate").style.display = REPORTS ? "none" : "";
   document.getElementById("reportsMsg").textContent = msg;
@@ -4095,8 +4108,9 @@ const VOC_ADMIN_PW_ITER = 150000;
 // 비밀번호 칸은 글자가 가려져 있어 한/영·Caps Lock이 켜진 줄 모르고 "맞게 쳤는데 틀리다"가 된다. 그래서 해시가 둘이다(영문 · 한글 자판).
 // NFKC로 맞추는 이유: 전각과, 자판에 따라 다르게 들어오는 한글 낱자(호환 자모·조합 자모)를 한 모양으로 본다.
 const VOC_ADMIN_PW_HASHES = ["358c5c53f4b507fddd8f912326c094d236a79b85ba6b52405ee879be652384ed", "eb44994e063d1f0d89eb4c49184656d2fc63bb075b71e61a82c534e6c93352fb"];
+const vocPwNorm = (value) => String(value).normalize("NFKC").replace(/\s+/g, "").toLowerCase();
 async function vocPwOk(value) {
-  const typed = String(value).normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+  const typed = vocPwNorm(value);
   if (typed === "") return false;
   try { return VOC_ADMIN_PW_HASHES.includes(await pbkdf2Hex(typed, VOC_ADMIN_PW_SALT, VOC_ADMIN_PW_ITER)); }
   catch (e) { return false; }
@@ -4107,6 +4121,8 @@ let vocGateUnlocked = false;      // 이번에 연 비밀번호 창에서 비밀
 // 관리자 모드에 들어간 뒤에만 보이게). 문의 파일까지 열어야 보이게 하면 보고서만 받으려는 사람이 문의 zip을 하나 구해 와야 한다 — 그래서
 // 비밀번호 통과가 기준이다. 메모리에만 둔다: 새로 고치거나 '끝내기'를 누르면 다시 숨는다.
 let ADMIN_OK = false;
+// 통과한 관리자 비밀번호(견주는 모양으로 맞춘 것) — 보고서 묶음을 다시 묻지 않고 여는 데만 쓴다(openReportsGate). 메모리에만 둔다.
+let ADMIN_PW = null;
 function openVocGate() {
   let bd = document.getElementById("vocGateBackdrop");
   if (!bd) {
@@ -4117,43 +4133,46 @@ function openVocGate() {
       '<div class="modal-body voc-body">' +
       '<label class="voc-lab" for="vocGatePw">비밀번호</label><input type="password" id="vocGatePw" autocomplete="off">' +
       '<p class="voc-msg" id="vocGateMsg" role="status"></p>' +
-      '<div class="voc-actions"><button class="primary" data-vocgate="ok" id="vocGateOk">문의 파일 열기</button></div>' +
+      '<div class="voc-actions"><button class="primary" data-vocgate="ok" id="vocGateOk">확인</button>' +
+      '<button data-vocgate="reports" id="vocGateReports" hidden>보고서 받기</button></div>' +
       '</div></div>';
     document.body.appendChild(bd);
-    // 파일 고르기는 사용자의 누름(클릭·Enter)에 이어서 열어야 브라우저가 막지 않는다 — 그래서 확인과 열기를 한 동작으로 묶는다.
-    // 다만 Enter를 누르는 그 순간(keydown 안)에 바로 열면 크롬이 열 번에 한두 번 무시한다(실측 20번 중 3번). 한 박자
-    // 늦추면 거의 다 열리지만(36번 중 35번) 0은 아니라서, 비밀번호가 맞은 뒤에도 창을 닫지 않고 '문의 파일 고르기'
-    // 버튼을 남긴다 — 고르기 창이 안 떴을 때 누를 자리가 있어야 한다(버튼을 직접 누르면 늘 열린다). 파일을 고르면 닫힌다.
-    const submit = async (viaKey) => {
+    // 비밀번호가 맞으면 두 가지가 열린다 — 문의 파일 열기 · 보고서 받기(사용자 2026-12-09: "비번 치면 파일 반드시 올리게 되어 있는데
+    // 비번 맞으면 문의 파일 올려서 확인 기능과 보고서 다운로드 활성화"). 예전에는 맞는 순간 파일 고르기가 바로 떴다 — 보고서만
+    // 받으러 온 사람은 그 창을 취소하고 닫아야 했다. 이제 파일 고르기는 '문의 파일 열기'를 눌렀을 때만 뜬다.
+    const submit = async () => {
       const pw = document.getElementById("vocGatePw");
-      if (!vocGateUnlocked) {
-        if (!(await vocPwOk(pw.value))) {
-          document.getElementById("vocGateMsg").textContent = "비밀번호가 다릅니다.";
-          pw.value = ""; pw.focus();
-          return;
-        }
-        vocGateUnlocked = true;
-        pw.disabled = true;
-        // 보고서만 받으러 온 사람은 문의 파일이 없다 — 창을 닫으면 어디에 무엇이 생겼는지 여기서 말해 둔다.
-        document.getElementById("vocGateMsg").textContent = "확인됐습니다 — 받은 문의 파일(zip)을 골라 주세요. 보고서만 받으시려면 이 창을 닫으세요 — '도움말 · 기타'에 '월간 보고서 받기'와 '보고서 받기'가 생겼습니다.";
-        if (!ADMIN_OK) { ADMIN_OK = true; if (ST && ST.report) renderSide(); }
-        document.getElementById("vocGateOk").textContent = "문의 파일 고르기";
-        document.getElementById("vocGateOk").focus();
+      if (vocGateUnlocked) { pickVocFile(); return; }
+      if (!(await vocPwOk(pw.value))) {
+        document.getElementById("vocGateMsg").textContent = "비밀번호가 다릅니다.";
+        pw.value = ""; pw.focus();
+        return;
       }
-      if (viaKey) setTimeout(pickVocFile, 0); else pickVocFile();
+      vocGateUnlocked = true;
+      ADMIN_PW = vocPwNorm(pw.value);
+      pw.disabled = true;
+      document.getElementById("vocGateMsg").textContent = "확인됐습니다 — 받은 문의 파일(zip)을 열어 그 화면을 다시 보거나, 보고서를 받을 수 있습니다.";
+      if (!ADMIN_OK) { ADMIN_OK = true; if (ST && ST.report) renderSide(); }
+      document.getElementById("vocGateOk").textContent = "문의 파일 열기";
+      document.getElementById("vocGateReports").hidden = false;
+      document.getElementById("vocGateOk").focus();
     };
     bd.addEventListener("click", (e) => { if (e.target === bd) closeVocGate(); });
     bd.addEventListener("keydown", (e) => {
       if (e.key === "Escape") closeVocGate();
-      if (e.key === "Enter" && e.target.id === "vocGatePw") { e.preventDefault(); submit(true); }
+      if (e.key === "Enter" && e.target.id === "vocGatePw") { e.preventDefault(); submit(); }
     });
-    delegateClick(bd, "button[data-vocgate]", (b) => { if (b.dataset.vocgate === "close") closeVocGate(); else submit(false); });
+    delegateClick(bd, "button[data-vocgate]", (b) => { if (b.dataset.vocgate === "close") closeVocGate();
+      else if (b.dataset.vocgate === "reports") { closeVocGate(); openReportsGate(); }
+      else submit();
+    });
   }
   vocGateUnlocked = false;
   const pw = document.getElementById("vocGatePw");
   pw.disabled = false; pw.value = "";
   document.getElementById("vocGateMsg").textContent = "";
-  document.getElementById("vocGateOk").textContent = "문의 파일 열기";
+  document.getElementById("vocGateOk").textContent = "확인";
+  document.getElementById("vocGateReports").hidden = true;
   bd.classList.add("show");
   pw.focus();
 }
@@ -4892,11 +4911,11 @@ function renderSide() {
 
   // 도움말 · 기타 — '상세 자료' 탭 맨 아래. 한 줄 전체가 누르는 자리다(작은 글씨 한 문단에 '·'로 이어 붙였더니 폰에서 무엇이
   // 버튼인지 알 수 없었다, 2026-11-11).
-  // **일반 사용자에게 보이는 줄은 둘이다 — 문의하기 · 관리자 모드.** 보고서 두 가지(월간 보고서 받기 · 보고서 받기)는 관리자
-  // 비밀번호를 통과한 뒤에만 그 아래에 나온다(ADMIN_OK — 아래 openVocGate. 문의 파일까지 열 필요는 없다). 잠가서 보이는 것이 아니라
-  // 줄 자체를 그리지 않는다(사용자 결정 2026-11-25: "도움말 기타에서 일반인에게 메뉴 자체가 안 보이게", 월간 보고서도 "예",
-  // 조건은 "비번 맞으면 보이게"). 그 전 경과: 11-13 월간 보고서를 표 위 파일 줄에서 이리로(실험 기능), 11-24 '📘 사용자 매뉴얼' 줄을
-  // 빼고 개발·검증 보고서 묶음('보고서 받기')만 비밀번호 뒤로 — 그때는 월간 보고서가 누구에게나 보였다. 일반 사용자 줄을 늘리지 말 것.
+  // **일반 사용자에게 보이는 줄은 셋이다 — 문의하기 · 월간 보고서 받기 · 관리자 모드.** 개발·검증 보고서 묶음('보고서 받기')만
+  // 관리자 비밀번호를 통과한 뒤에 그 아래에 나온다(ADMIN_OK — 아래 openVocGate. 문의 파일까지 열 필요는 없다). 잠가서 보이는 것이
+  // 아니라 줄 자체를 그리지 않는다. 월간 보고서는 세 번 오갔다: 11-24 누구에게나 → 11-25 관리자 비밀번호 뒤로("메뉴 자체가 안
+  // 보이게") → **12-09 다시 누구에게나**(사용자: "관리자 모드로 안 들어가도 월간 보고서는 보이게 해 — 일반 사용자도 받아 가는 거야").
+  // 마지막 결정이 '누구에게나'다 — 옛 결정으로 되돌리지 말 것. 그 밖의 일반 사용자 줄은 늘리지 말 것.
   // 줄 끝 표시는 그 줄이 하는 일을 말한다(사용자 2026-11-13): 받는 것은 ⬇, 관리자 모드는 표시 없음 — 꺾쇠(›)는 '다음 화면으로'로
   // 읽히는데 관리자 모드는 비밀번호를 묻는 숨은 길이라 이끌 것이 없다.
   const adminOn = !!(ADMIN_OK || VOC_VIEW);
@@ -4905,19 +4924,19 @@ function renderSide() {
     `<button class="exp-item" id="expVocBtn" onclick="openVocDialog()" ` +
       `title="이름과 내용을 적으면 지금 입력·출력·고친 기록이 파일 하나(zip)로 받아집니다 — 이 기기에 저장만 됩니다">` +
       `<span class="exp-name">문의하기</span><span class="exp-go" aria-hidden="true">⬇</span></button>` +
-    `<button class="exp-item" id="expAdminBtn" onclick="openVocGate()" ` +
-      `title="받은 문의 파일(zip)을 올려 그 사람이 보던 화면을 다시 봅니다 — 비밀번호가 필요합니다">` +
-      `<span class="exp-name">관리자 모드</span></button>` +
-    (adminOn
-      // 월간 보고서 — 적용 안 한 편집이 있거나 야간만 보는 중이면 못 받는 것은 출력①②와 같다(그때는 잠긴 채로 이유를 적는다).
-      ? `<button class="exp-item" id="expMagBtn" onclick="if (confirmDownloadWithViolations()) downloadMagazine()"${hasPending || ST.night_stage ? " disabled" : ""} ` +
+    // 월간 보고서 — 누구나 받는다(2026-12-09). 적용 안 한 편집이 있거나 야간만 보는 중이면 못 받는 것은 출력①②와 같다(그때는 잠긴 채로 이유를 적는다).
+    `<button class="exp-item" id="expMagBtn" onclick="if (confirmDownloadWithViolations()) downloadMagazine()"${hasPending || ST.night_stage ? " disabled" : ""} ` +
         `title="${hasPending ? "고치는 중인 칸이 있어 잠겼습니다 — 적용하거나 전체 취소한 뒤에 받을 수 있습니다"
           : ST.night_stage ? "야간만 보는 중이라 잠겼습니다 — '나머지 자동 생성'이나 '전체 보기' 뒤에 받을 수 있습니다"
           : "검증·일별 인원·주말 명단·사람별 집계·부담·원티드·고정 칸·야간·점수표·처리 기록을 한 파일(HTML)에 — 열어서 인쇄하면 PDF"}">` +
         `<span class="exp-name">월간 보고서 받기${hasPending || ST.night_stage ? ' <small class="exp-lock">잠김</small>' : ""}</span><span class="exp-go" aria-hidden="true">⬇</span></button>` +
-        // 보고서 받기 — 개발·검증 보고서 묶음을 비밀번호로 풀어 내려 준다(openReportsGate). 묶음 자체가 따로 잠겨 있어 여기서도 그 비밀번호를 묻는다.
-        `<button class="exp-item" id="expReportsBtn" onclick="openReportsGate()" ` +
-        `title="개발·검증 보고서 묶음(HTML) — 보고서 비밀번호가 필요합니다">` +
+    `<button class="exp-item" id="expAdminBtn" onclick="openVocGate()" ` +
+      `title="받은 문의 파일(zip)을 올려 그 사람이 보던 화면을 다시 보거나 보고서를 받습니다 — 비밀번호가 필요합니다">` +
+      `<span class="exp-name">관리자 모드</span></button>` +
+    (adminOn
+      // 보고서 받기 — 개발·검증 보고서 묶음(openReportsGate). 관리자 비밀번호를 통과했으면 그 비밀번호로 열려 다시 묻지 않는다(2026-12-09).
+      ? `<button class="exp-item" id="expReportsBtn" onclick="openReportsGate()" ` +
+        `title="개발·검증 보고서 묶음(HTML)">` +
         `<span class="exp-name">보고서 받기</span><span class="exp-go" aria-hidden="true">⬇</span></button>`
       : "") +
     `</div></div>`;

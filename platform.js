@@ -378,16 +378,30 @@ async function pbkdf2Hex(text, saltB64, iterations) {
 // 묶음은 비밀번호에서 뽑은 열쇠로 잠겨 있다(tools/build_reports.py: PBKDF2-SHA256 → AES-256-GCM). 화면에서 비밀번호만 묻고
 // 파일을 그대로 두면, 앱이 공개 주소에 있으므로 주소를 아는 사람은 비밀번호 없이 받는다 — 그래서 여기서 실제로 푼다.
 // 비밀번호는 어디에도 적혀 있지 않다: 풀리면 맞는 것이고, 틀리면 AES-GCM의 인증이 실패한다.
-async function openReportsBundle(password) {
+// adminPw를 주면(관리자 모드를 통과한 화면) 묶음에 같이 든 wrap — 묶음의 열쇠를 관리자 비밀번호로 싸 둔 것 — 을 풀어 그 열쇠로 연다.
+// 관리자 비밀번호를 넣은 사람에게 보고서 비밀번호를 또 묻지 않으려는 것이다(사용자 2026-12-09). wrap이 없는 옛 묶음이면 null을 돌려준다
+// (화면이 비밀번호를 묻는 길로 간다).
+async function openReportsBundle(password, adminPw) {
   let r;
   try { r = await fetch("reports.enc", { cache: "no-store" }); }
   catch (e) { throw new Error("보고서 묶음을 받지 못했습니다 — 네트워크를 확인해 주세요."); }
   if (!r.ok) throw new Error("보고서 묶음이 아직 올라와 있지 않습니다.");
   if (!(window.crypto && crypto.subtle)) throw new Error("이 주소에서는 보고서를 열 수 없습니다 — https 주소로 열어 주세요.");
   const b = await r.json(), un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
-  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: un(b.salt), iterations: b.iter, hash: "SHA-256" },
-    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const derive = async (pw, salt) => crypto.subtle.deriveKey({ name: "PBKDF2", salt: un(salt), iterations: b.iter, hash: "SHA-256" },
+    await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]),
+    { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  let key = null;
+  if (adminPw != null) {
+    for (const w of b.wrap || []) {
+      try {
+        const raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: un(w.iv) }, await derive(adminPw, w.salt), un(w.key));
+        key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+        break;
+      } catch (e) { /* 이 줄은 다른 자판 상태의 것이다 — 다음 줄 */ }
+    }
+    if (!key) return null;
+  } else key = await derive(password, b.salt);
   let plain;
   try { plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: un(b.iv) }, key, un(b.data)); }
   catch (e) { throw new Error("비밀번호가 다릅니다."); }
