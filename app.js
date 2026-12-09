@@ -3797,7 +3797,7 @@ function magazineHtml() {
   const shortDays = (r.daily || []).filter(x => x.ok === false).map(x => x.day).filter(Boolean);
   const reqTot = (r.requests && r.requests.total) || 0, reqAcc = (r.requests && r.requests.accepted) || 0;
   const ACTION = { "H1-1": "최소인력 미달 — 2절 일별 인원에서 그날 그 근무의 칸을 채우거나 기준을 확인", "H1-5": "조에 숙련도 4 이상이 없음 — 그날 Lv4+(밤은 야간리더)를 배치하거나 생성 전 하한 안내 확인",
-    "H1-6": "지정 가능자 부족 — 그날 지정 가능자가 근무하도록 조정", "H2-4": "하루짜리 야간 — 블록(2~3일)으로 묶기", "H2-5": "야간 뒤 휴식 부족 — 블록 뒤 이틀을 비우기", "H3-1": "연속근무 초과 — 블록 사이 OFF", "H3-2": "E 다음날 D — 이음새 바꾸기", "H6-3": "E→OFF→D — 이음새 바꾸기" };
+    "H1-6": "지정 가능자 부족 — 그날 지정 가능자가 근무하도록 조정", "H2-4": "하루짜리 야간 — 블록(2~3일)으로 묶기", "H2-5": "야간 뒤 휴식 부족 — 블록 뒤 이틀을 비우기", "H3-1": "연속근무 초과 — 블록 사이 OFF", "H3-2": "E 다음날 D — 이음새 바꾸기", "H3-3": "쉬는 날 없이 D·E·야간 — 야간 앞을 D나 E 한 가지로", "H6-3": "E→OFF→D — 이음새 바꾸기" };
   const ruleLabel = rule => ACTION[rule] || "1절의 내용대로 그 칸을 확인";
   const grouped = [];
   for (const v of strict) {
