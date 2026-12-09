@@ -693,6 +693,7 @@ function fillForm(cfg, asVoc) {
   }
 
   fillPrnMix(p.prn_mix);
+  { const wf = $("#wantedFirstChk"); if (wf) wf.checked = !!p.wanted_first; }
 
   formRequests = (cfg.requests || []).map(r => ({ ...r, priority: r.priority ?? 1 }));
 
@@ -1154,6 +1155,8 @@ function buildCfgFromForm() {
       night_quota_low: readMinStaffCell("f_nightquota_low", "야간목표하한"),
       night_quota_high: readMinStaffCell("f_nightquota_high", "야간목표상한"),
       prn_mix: readPrnMix(),
+      // 원티드 우선(기본 꺼짐) — 엔진 Params.wanted_first. cfg에 실어야 병렬 생성의 도우미 Worker까지 같은 값으로 돈다.
+      wanted_first: !!($("#wantedFirstChk") && $("#wantedFirstChk").checked),
       holidays, substitute_holidays: subhol,
       advanced_track_staff: advancedTrackFromForm(),
       team_b_names: teamBNamesFromForm(),
@@ -1855,6 +1858,12 @@ const GEN_SUB_THOROUGH = `평소에는 근무표 3개를 만들어 고르는데,
 let genDriven = null;   // 꼼꼼히 만들기 진척 {done,total,at,avg} — 게이지를 시간 추정 대신 시도 수로 그린다
 let genThorough = false;
 function thoroughOn() { const c = $("#thoroughChk"); return !!(c && c.checked); }
+// 원티드 우선 체크는 근무정보 묶음(.info-section) 밖이라 그 묶음의 저장 이벤트가 안 닿는다 — 따로 저장한다. 값은 '근무표 생성' 때
+// 설정과 함께 엔진에 간다(그 뒤의 재생성·편집 적용은 그때 만든 설정 그대로). 표가 있을 때 바꾸면 그 사실을 알린다.
+document.getElementById("wantedFirstChk")?.addEventListener("change", (e) => {
+  saveSettings();
+  if (ST) showToast(`원티드 우선 ${e.target.checked ? "켬" : "끔"} — '근무표 생성'을 다시 누르면 반영됩니다`);
+});
 function genOpts() {
   if (!thoroughOn()) return { method: "POST" };
   const body = { attempts: THOROUGH_ATTEMPTS };
@@ -2187,6 +2196,7 @@ function saveSettings() {
         night_quota_low: cfg.params.night_quota_low,
         night_quota_high: cfg.params.night_quota_high,
         prn_mix: cfg.params.prn_mix,
+        wanted_first: cfg.params.wanted_first,
       },
     }));
   } catch (e) { settingsStorageFailed(e, "write"); }
@@ -2210,7 +2220,7 @@ function withSavedSettings(cfg) {
   // 만드는 것은 늘 다음 달 근무표인데 지난달 값이 되살아나면, 화면 연월을 안 보고
   // 그대로 만들었다가 한 달 어긋난 근무표가 나온다.
   for (const k of ["min_staff", "off_max_per_month", "max_consecutive_work",
-                   "night_quota_low", "night_quota_high", "prn_mix"]) {
+                   "night_quota_low", "night_quota_high", "prn_mix", "wanted_first"]) {
     if (saved.params && saved.params[k] !== undefined) out.params[k] = saved.params[k];
   }
   return out;
@@ -2677,6 +2687,11 @@ function renderGrid() {
     fileBarHtml() + `</div>`;
   if (lastConfigWarning) {
     html += `<p class="carry-warning">⚠ ${esc(lastConfigWarning)}</p>`;
+  }
+  // 원티드 우선으로 만든 표 — 빨강이 '못 짠 것'이 아니라 '신청을 먼저 받은 결과'일 수 있다는 것을 표 위에 남긴다. 모르고 보면 엔진이
+  // 최소인력을 못 지킨 줄 안다.
+  if (ST.params_summary && ST.params_summary.wanted_first) {
+    html += `<p class="carry-warning">🙋 원티드 우선으로 만든 근무표입니다 — 최소인력보다 신청(휴무·연차·근무)을 먼저 반영해, 인원이 모자란 날이 빨간 필수 위반으로 남을 수 있습니다.</p>`;
   }
   // 인력난 안내는 결과를 볼 때도 남아 있어야 한다 — 위반이 왜 남았는지에 대한 답이라,
   // 대기화면에서 스쳐 지나가고 말면 파트장은 "왜 위반이 있지"만 보게 된다.
