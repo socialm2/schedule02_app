@@ -934,10 +934,13 @@ button.small { font-size: .75rem; padding: 5px 11px; margin-top: 6px; }
 .out-checks .night-enter:hover, .out-checks .night-enter:focus-visible { background: var(--accent); color: var(--on-accent); }
 .out-checks .legend-toggle:not([aria-pressed="true"]):hover, #tableFullBtn:not([aria-pressed="true"]):hover { border-color: var(--sub); color: var(--ink); }
 @media (max-width: 680px) { .out-checks .night-enter, .out-checks .legend-toggle, .out-checks .hist-btn, #tableFullBtn { height: 26px; } }   /* 폰: 손가락으로 누를 높이 */
-/* '전체 화면' 단추(제목 옆 — app.js renderGrid). 폰에서는 연월 뒤로 보낸다: 제목 줄에 끼면 연월이 다음 줄로 밀려 표가 한 줄 내려간다. */
-#tableFullBtn { align-self: center; }
+/* '전체 화면' 단추 — 단추 줄(.out-checks)의 맨 앞, 범례 앞(사용자 2026-12-18: "같은 줄 범례 앞으로"). 넷이 한 줄에 서도록:
+   · 1280px 창(표 영역 901~960px)에서는 파일 줄의 '엑셀 수정본 되올리기'를 '되올리기'로 줄인다 — 안 줄이면 야간 단추가 혼자 다음 줄로 떨어진다
+     (11-22에 17px이 모자라 한 번 떨어졌던 자리다. 이번에는 단추 하나 몫 62px이 모자란다).
+   · 360px 폰에서는 1px이 모자라 단추 사이를 1px 좁힌다. */
 #tableFullBtn[aria-pressed="true"] { font-weight: 700; }
-@media (max-width: 680px) { .out-title > #tableFullBtn { order: 3; } }
+@container (min-width: 901px) and (max-width: 960px) { .file-bar .fb-long { display: none; } }
+@media (max-width: 680px) { .out-checks { gap: 3px; } }
 @media print { .night-enter { display: none; } }
 .night-stage-bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--code-bg); font-size: .8125rem; }
 .night-stage-bar b { margin-right: 4px; }
@@ -1635,4 +1638,3 @@ body.table-full .full-pend { display: flex; flex-wrap: wrap; align-items: center
    생기고, 글자만 커지면 숫자 칸·단추·여백과 어긋난다. 폰은 그대로 둔다(680px 이하 — 손에 들고 가까이서 보고, 한 줄에 들어갈 폭이 없다).
    결과 화면은 건드리지 않는다 — 40명 × 31일 표가 한 화면에 들어가야 한다. */
 @media (min-width: 681px) { #intake { zoom: 1.15; } }
-body.table-full .out-title > #tableFullBtn { order: -1; }   /* 닫는 단추는 맨 앞 — 폰에서도 혼자 한 줄을 차지하지 않는다 */

@@ -2665,9 +2665,7 @@ function renderGrid() {
   // 차례로 쌓여 폰에서는 화면 절반을 지나서야 표가 시작됐다(사용자: "출력 쪽 너무 지저분하다", 2026-11-13).
   // 회차는 오른쪽 패널의 큰 숫자에서 여기로 내렸다 — 위반 수와 같은 무게로 볼 숫자가 아니다(GPT UI 검토 §04).
   const wardLabel = ST.ward_id ? `${esc(ST.ward_id)} · ` : "";
-  // '전체 화면' 단추는 제목 옆에 둔다(2026-12-18) — 아래 단추 셋(.out-checks)에 넷째로 넣으면 1280px 창에서 야간 단추가 혼자 다음 줄로
-  // 떨어진다(셋이 겨우 한 줄에 서는 폭이다 — style.css @container 901~960). 제목 줄은 오른쪽이 비어 있어 줄 수가 늘지 않는다.
-  let html = `<div class="out-head"><div class="out-title"><h2 class="output-title">2. 근무표 출력</h2>${tableFullBtn()}` +
+  let html = `<div class="out-head"><div class="out-title"><h2 class="output-title">2. 근무표 출력</h2>` +
     // 연월 줄과 단추들은 한 덩어리(.out-sub)로 묶는다 — 좁은 화면에서 줄이 넘어갈 때 단추만 혼자 한 줄을 차지하지 않고
     // 연월 옆에 붙어 내려간다(사용자 2026-11-14: 혼자 한 줄 먹으면 안 된다).
     `<span class="out-sub"><p class="output-subtitle">${wardLabel}${ST.year}년 ${ST.month}월 · ${ST.staff.length}명 · ` +
@@ -2677,7 +2675,9 @@ function renderGrid() {
     // 보였다. 켜진 것은 단추가 칠해져 보이고(aria-pressed), 한 번 더 누르면 꺼진다. 야간은 셋 중 맨 오른쪽 — 보기만 바꾸는 둘이 앞에,
     // 화면을 바꾸는 단추가 뒤에 선다(같은 날). 셋은 한 덩어리(.out-checks)라 폰에서 줄이 넘어갈 때 같이 내려간다.
     // 범례는 색 18가지가 두 줄이라 접어 두고(기본 꺼짐, 기억 안 함), 집계 열 전체·그 밖 코드 줄은 늘 보인다(2026-11-13).
-    `<span class="out-checks"><button type="button" class="legend-toggle" data-view="legend" aria-pressed="${viewOpt("legend") ? "true" : "false"}" ` +
+    // '전체 화면'은 이 줄의 맨 앞, 범례 앞이다(사용자 2026-12-18: "전체 화면 버튼 같은 줄 범례 앞으로" — 처음에는 제목 옆에 두었다).
+    // 넷이 1280px 창에서 한 줄에 서도록 그 폭에서는 파일 줄의 '엑셀 수정본 되올리기'를 '되올리기'로 줄인다(style.css @container).
+    `<span class="out-checks">${tableFullBtn()}<button type="button" class="legend-toggle" data-view="legend" aria-pressed="${viewOpt("legend") ? "true" : "false"}" ` +
       `title="근무 색과 표시(고정·미적용 편집·원티드·위반·수정주의근무)의 뜻, 누르는 법을 표 위에 펼칩니다 — 한 번 더 누르면 접습니다">범례</button>` +
     // 수정주의근무 — 고치면 다른 규칙이 깨지는 칸에 기호를 얹는다(✕ = 바꿀 수 없음, ⇄ = 맞교환으로만). 예전 이름은 '빗금'이었는데
     // 무늬의 이름이지 뜻이 아니라서 무엇을 켜는지 읽히지 않았다(사용자 2026-11-14). 하루 동안은 늘 켜 두었는데 표의 절반에
@@ -3249,7 +3249,7 @@ delegateClick(gridContent, "button[data-view]", (b) => setViewOpt(b.dataset.view
 // 옆으로 밀어야 했다. 표를 다시 그리지 않고 body의 클래스만 바꾼다 — 보던 자리가 튀지 않는다.
 //   · 고치는 일이 이 화면 안에서 끝나야 한다: 칸을 누르면 선택기가 뜨고(예전 그대로), 적용 단추 셋은 패널에 있어 감춰지므로
 //     표 위에 한 줄(fullPendBar)로 꺼낸다 — 같은 함수(applyOnly·applyEdits·discardAll)를 부른다. 야간만 보는 화면은 그 띠가 맡는다.
-//   · 파일 받기·되올리기·위반 목록은 닫아야 보인다 — 닫는 법은 같은 단추(글자가 '✕ 전체 화면 닫기'로 바뀐다)와 Esc.
+//   · 단추는 단추 줄의 맨 앞, 범례 앞이다(renderGrid). 파일 받기·되올리기·위반 목록은 닫아야 보인다 — 닫는 법은 같은 단추(글자가 '✕ 전체 화면 닫기'로 바뀐다)와 Esc.
 //   · 브라우저의 진짜 전체 화면(requestFullscreen)은 쓰지 않는다: 확인 창(confirm)이 뜨면 브라우저가 전체 화면을 풀어 버리고,
 //     사내 포털의 iframe 안에서는 허락이 없으면 거절된다. 주소창까지 감추려면 F11 — 이 화면과 겹쳐 쓸 수 있다.
 //   · 기억하지 않는다. 입력으로 돌아가거나 다른 표(문의 파일 등)를 열면 풀린다(setResultView).
