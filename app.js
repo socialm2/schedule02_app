@@ -2665,7 +2665,9 @@ function renderGrid() {
   // 차례로 쌓여 폰에서는 화면 절반을 지나서야 표가 시작됐다(사용자: "출력 쪽 너무 지저분하다", 2026-11-13).
   // 회차는 오른쪽 패널의 큰 숫자에서 여기로 내렸다 — 위반 수와 같은 무게로 볼 숫자가 아니다(GPT UI 검토 §04).
   const wardLabel = ST.ward_id ? `${esc(ST.ward_id)} · ` : "";
-  let html = `<div class="out-head"><div class="out-title"><h2 class="output-title">2. 근무표 출력</h2>` +
+  // '전체 화면' 단추는 제목 옆에 둔다(2026-12-18) — 아래 단추 셋(.out-checks)에 넷째로 넣으면 1280px 창에서 야간 단추가 혼자 다음 줄로
+  // 떨어진다(셋이 겨우 한 줄에 서는 폭이다 — style.css @container 901~960). 제목 줄은 오른쪽이 비어 있어 줄 수가 늘지 않는다.
+  let html = `<div class="out-head"><div class="out-title"><h2 class="output-title">2. 근무표 출력</h2>${tableFullBtn()}` +
     // 연월 줄과 단추들은 한 덩어리(.out-sub)로 묶는다 — 좁은 화면에서 줄이 넘어갈 때 단추만 혼자 한 줄을 차지하지 않고
     // 연월 옆에 붙어 내려간다(사용자 2026-11-14: 혼자 한 줄 먹으면 안 된다).
     `<span class="out-sub"><p class="output-subtitle">${wardLabel}${ST.year}년 ${ST.month}월 · ${ST.staff.length}명 · ` +
@@ -2718,6 +2720,7 @@ function renderGrid() {
   // 보였다(2026-10-31 검토 C 1-7). 이름 옆 '지'·'밤' 배지와, 날짜·이름이 눌린다는 것도 여기 적는다
   // (툴팁은 폰에서 볼 수 없다, A-17).
   html += nightStageBar();
+  html += fullPendBar();
   html += `<div class="legend legend-fold" id="legendFold">`;
   const legendColor = CODE_COLOR;
   const usedCodes = dutyColumns().filter(c => c !== "OFF" && legendColor[c]);
@@ -2909,6 +2912,7 @@ function renderGrid() {
 // 결과 화면 표시(body.result-view). 예전엔 여기서 머리의 보안 띠 글을 한 줄로 줄였다 — 그 띠는 2026-11-13에 뺐다.
 function setResultView(on) {
   document.body.classList.toggle("result-view", on);
+  if (!on) setTableFull(false);   // 표만 전체 화면은 결과 화면 안의 것이다 — 입력으로 가면 머리줄·입력 칸이 감춰진 채 남으면 안 된다
 }
 // 상태 띠 — 누르면 오른쪽 패널의 그 자리로(폰에서는 아래로 스크롤). 값은 data-*에, 클릭은 위임으로.
 // ================================================================ 야간 먼저(N only)
@@ -3238,6 +3242,63 @@ function applyViewOpts() {
 (() => { const o = viewOpts(); if ("legend" in o) { delete o.legend; try { localStorage.setItem(VIEW_KEY, JSON.stringify(o)); } catch (e) { /* 그대로 둬도 안 읽는다 */ } } })();
 applyViewOpts();
 delegateClick(gridContent, "button[data-view]", (b) => setViewOpt(b.dataset.view, !viewOpt(b.dataset.view)));
+
+// ---------------------------------------------------------------- 표만 전체 화면(사용자 2026-12-18)
+// "출력에서 단추 하나 만들어 줘 — 표만 전체 화면으로 보고 편집할 수 있게". 머리줄·제목·파일 줄·안내·오른쪽 패널을 감추고 표가 창을
+// 다 쓴다(style.css body.table-full). 40명 × 31일 표는 1280px 창에서 오른쪽 패널(340px)을 빼면 날짜가 스무 날 남짓만 보여, 고칠 때마다
+// 옆으로 밀어야 했다. 표를 다시 그리지 않고 body의 클래스만 바꾼다 — 보던 자리가 튀지 않는다.
+//   · 고치는 일이 이 화면 안에서 끝나야 한다: 칸을 누르면 선택기가 뜨고(예전 그대로), 적용 단추 셋은 패널에 있어 감춰지므로
+//     표 위에 한 줄(fullPendBar)로 꺼낸다 — 같은 함수(applyOnly·applyEdits·discardAll)를 부른다. 야간만 보는 화면은 그 띠가 맡는다.
+//   · 파일 받기·되올리기·위반 목록은 닫아야 보인다 — 닫는 법은 같은 단추(글자가 '✕ 전체 화면 닫기'로 바뀐다)와 Esc.
+//   · 브라우저의 진짜 전체 화면(requestFullscreen)은 쓰지 않는다: 확인 창(confirm)이 뜨면 브라우저가 전체 화면을 풀어 버리고,
+//     사내 포털의 iframe 안에서는 허락이 없으면 거절된다. 주소창까지 감추려면 F11 — 이 화면과 겹쳐 쓸 수 있다.
+//   · 기억하지 않는다. 입력으로 돌아가거나 다른 표(문의 파일 등)를 열면 풀린다(setResultView).
+let TABLE_FULL = false;
+function tableFullLabel() { return TABLE_FULL ? "✕ 전체 화면 닫기" : "전체 화면"; }
+function tableFullTitle() {
+  return TABLE_FULL ? "원래 화면으로 돌아갑니다(Esc) — 파일 받기·되올리기·위반 목록은 원래 화면에 있습니다"
+                    : "표만 창 가득 봅니다 — 칸을 눌러 고치는 것은 그대로 됩니다. 한 번 더 누르거나 Esc로 닫습니다(주소창까지 감추려면 F11)";
+}
+function tableFullBtn() {
+  // 클래스는 .legend-toggle이 아니다 — 그것은 '표 위에 무엇을 얹어 보일지'(범례·수정주의근무) 둘의 이름이고, 화면 점검이 그 둘만 센다.
+  return `<button type="button" class="full-toggle" id="tableFullBtn" aria-pressed="${TABLE_FULL ? "true" : "false"}" ` +
+    `title="${escAttr(tableFullTitle())}">${tableFullLabel()}</button>`;
+}
+// 전체 화면에서만 보이는 줄(style.css). 고친 칸이 있을 때만 그린다 — 고칠 때마다 표를 다시 그리므로 늘 지금 개수다.
+function fullPendBar() {
+  const n = (ST.pending || []).length;
+  if (!n || ST.night_stage) return "";
+  return `<div class="full-pend" id="fullPendBar" role="group" aria-label="고친 칸 적용"><span class="fp-count">고친 칸 <b>${n}</b>개</span>` +
+    `<button type="button" class="primary" data-full="only" title="다른 칸은 그대로 둡니다 — 이 수정이 만든 위반은 남아 빨강·노랑으로 보입니다">고친 칸만 바꾸기</button>` +
+    `<button type="button" class="primary alt" data-full="regen" title="고친 칸은 고정하고 나머지를 전부 다시 짭니다 — 다른 사람 근무도 함께 움직입니다">위반 없게 재생성</button>` +
+    `<button type="button" class="danger" data-full="discard" title="고친 칸을 모두 원래대로 돌립니다">전체 취소</button></div>`;
+}
+function setTableFull(on) {
+  on = !!on && !!ST;
+  if (on === TABLE_FULL) return;
+  const pos = ST ? captureScroll() : null;
+  TABLE_FULL = on;
+  document.body.classList.toggle("table-full", on);
+  document.documentElement.classList.toggle("table-full-root", on);   // 폰: 페이지째 스크롤을 멈추려면 html도 묶어야 한다(style.css)
+  const b = document.getElementById("tableFullBtn");
+  if (b) { b.setAttribute("aria-pressed", on ? "true" : "false"); b.textContent = tableFullLabel(); b.title = tableFullTitle(); }
+  if (pos) { restoreScroll(pos); if (!on) window.scrollTo(0, 0); }   // 폰: 닫으면 표 머리(맨 위)에서 다시 시작한다 — 감춰 둔 것들이 위에 돌아온다
+}
+delegateClick(gridContent, "#tableFullBtn", () => setTableFull(!TABLE_FULL));
+delegateClick(gridContent, "#fullPendBar button[data-full]", (b) => {
+  const f = { only: window.applyOnly, regen: window.applyEdits, discard: window.discardAll }[b.dataset.full];
+  if (f) f();
+});
+// Esc로 닫는다 — 다만 Esc가 다른 것을 닫는 중이면(근무 선택기·떠 있는 창·이름 강조) 그것만 닫히고 전체 화면은 남는다.
+// 떠 있는 창은 제 Esc 처리에서 먼저 닫히므로(버블링이 문서보다 앞선다) 눌린 순간의 상태를 캡처 단계에서 적어 둔다.
+let fullEscBusy = false;
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") fullEscBusy = !!picker || !!document.querySelector(".modal-backdrop.show");
+}, true);
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape" || !TABLE_FULL || fullEscBusy || ev.defaultPrevented) return;
+  setTableFull(false);
+});
 
 // 표 위 파일 작업줄 — 엑셀 수정본 되올리기 · 출력① · 출력② · 입력으로. 예전엔 오른쪽 패널 세 번째 화면쯤에 있어
 // 스크롤해야 나왔다. 파일 동작은 한 곳에 둔다(GPT UI 검토 §03). 번호는 그대로다 — 출력②가 다음 달 입력②다.
@@ -4000,8 +4061,9 @@ function openVocDialog() {
       '<b>문의 파일을 받아서 관리자에게 그대로 전송하세요.</b></p>' +
       // 이름 가리기(2026-11-21) — 무엇이 가려지고 무엇이 안 가려지는지를 받기 전에 말한다. 못 가리는 것을 숨기면 가려진 줄 알고 보낸다.
       // 어떻게 바뀌는지 그대로 적는다(사용자 2026-11-26 "직원 이름은 익명 — 정확히 어떻게 되는지 쓰기") — bridge.py _VocAnon이 하는 대로:
-      // 진짜 이름을 가나다(문자열) 순서로 늘어놓고 직원001·002…에 표식 한 글자(나·다·라…)를 붙인다. 같은 사람은 묶음 안 어디서나 같은 가명.
-      '<p class="hint voc-note" id="vocAnonNote"><b>직원 이름은 익명입니다</b> — 이름의 가나다순으로 직원001나 · 직원002다 · 직원003라 …로 바뀌어 들어가고(내용에 적은 이름 포함), 같은 사람은 파일 안 어디서나 같은 이름입니다. ' +
+      // 끝의 번호는 표의 줄 순서(맨 윗줄 001), 그 앞의 두 글자는 이름의 가나다 순서를 지키는 표식이다(2026-12-18 — 그 전에는 번호가 이름 순서라
+      // 표에서 뒤섞여 보였다). 같은 사람은 묶음 안 어디서나 같은 가명.
+      '<p class="hint voc-note" id="vocAnonNote"><b>직원 이름은 익명입니다</b> — 표의 줄 순서대로 번호가 붙어 직원다카001 · 직원가나002 · 직원라마003 …로 바뀌어 들어가고(가운데 두 글자는 사람마다 다른 표식, 내용에 적은 이름 포함), 같은 사람은 파일 안 어디서나 같은 이름입니다. ' +
       '보내는 분 이름은 그대로이고, 엑셀의 다른 시트·메모에 따로 적은 이름은 가려지지 않습니다.</p>' +
       '<p class="voc-msg" id="vocMsg" role="status"></p>' +
       '<div class="voc-actions"><button class="primary" data-voc="make">문의 파일 받기</button></div>' +
@@ -4027,7 +4089,7 @@ async function makeVocFile() {
   msg.textContent = "만드는 중…";
   try {
     const file = await apiDownloadVoc({ report: { name, text }, client: vocClientInfo() });
-    msg.textContent = `받았습니다 — ${file} · 직원 이름은 익명(직원001나 …)으로 바꿨습니다. 이 파일을 관리자에게 그대로 전송해 주세요(메일 등).`;
+    msg.textContent = `받았습니다 — ${file} · 직원 이름은 익명(직원다카001 …)으로 바꿨습니다. 이 파일을 관리자에게 그대로 전송해 주세요(메일 등).`;
   } catch (e) {
     msg.textContent = "문의 파일을 만들지 못했습니다: " + ((e && e.message) || e);
   }
