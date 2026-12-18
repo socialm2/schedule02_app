@@ -4200,7 +4200,7 @@ function pickVocFile() {
   let inp = document.getElementById("vocLoadInput");
   if (!inp) {
     inp = document.createElement("input");
-    inp.type = "file"; inp.id = "vocLoadInput"; inp.accept = ".zip"; inp.className = "file-input-hidden"; inp.tabIndex = -1;
+    inp.type = "file"; inp.id = "vocLoadInput"; inp.accept = ".zip,.json"; inp.className = "file-input-hidden"; inp.tabIndex = -1;
     inp.setAttribute("aria-hidden", "true");
     inp.onchange = async () => { const f = inp.files[0]; inp.value = ""; if (f) { closeVocGate(); await loadVocFile(f); } };
     document.body.appendChild(inp);
