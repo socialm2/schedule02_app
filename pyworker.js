@@ -135,6 +135,7 @@ function callBridge(path, opts) {
     case "/api/history/undo": return bridge.api_history_undo(opts.body);
     case "/api/history/reset": return bridge.api_history_reset(opts.body);
     case "/api/night_stage": return bridge.api_night_stage(opts.body);
+    case "/api/wanted_first": return bridge.api_wanted_first(opts.body);
     case "/api/confirm_nights": return bridge.api_confirm_nights(opts.body);
     case "/api/download_filename/xlsx": return bridge.download_filename_schedule();
     case "/api/download_filename/xlsx_ocs": return bridge.download_filename_schedule_ocs();

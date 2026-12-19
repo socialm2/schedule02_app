@@ -20,6 +20,8 @@
      않게 해서, 강제 다크모드 브라우저가 재배색 대상으로 오판할 여지를 줄임). */
   --btn-fill: #D9E3F0;
   --soft-mark: #B87A00;   /* 표의 추가 검토 표식 — --warn(#7F5708)은 글자용이라 작은 표식으로는 갈색으로 묻힌다 */
+  --pend: #6741D9;        /* 미적용 편집(고쳤지만 아직 적용 안 한 칸)의 보라 — 금색(원티드)·빨강(위반·고정)과 안 겹친다 */
+  --zebra: rgba(0, 0, 0, .05); --zebra2: rgba(0, 0, 0, .10);   /* 통계 칸 홀짝 띠 — 바탕색 위에 5%, 줄과 열이 겹치는 칸은 한 단계 더 */
 }
 @media (prefers-color-scheme: dark) { :root {
   /* 라이트/다크 둘 다 지원한다는 뜻의 "light dark"보다, 지금 실제로 다크로 렌더링
@@ -30,6 +32,7 @@
   color-scheme: dark;
   --paper: #141B1A; --ink: #E4E9E6; --sub: #9BA8A4; --accent: #4FB3AE;
   --soft-mark: #E0B84C;
+  --pend: #A58BF5; --zebra: rgba(255, 255, 255, .05); --zebra2: rgba(255, 255, 255, .10);
   --accent-soft: #1C2E2C; --hard: #E07B5F; --hard-soft: #2E211C;
   --ok: #6FBF8E; --ok-soft: #1D2B22; --warn: #E0B84C; --warn-soft: #332B14;
   --line: #2C3634; --card: #1B2321; --code-bg: #222C2A; --we: #3A2A30;
@@ -275,6 +278,25 @@ tr.duty-row.duty-other td.nm { font-weight: 500; color: var(--sub); }
 
 tr.level-foot-row:first-of-type td { border-top: 2px solid var(--accent); }
 
+/* 통계 칸 홀짝 띠(사용자 2026-12-19: "출력표 하단 통계랑 우측 통계 색이 같아서 보기 어려워 … 홀짝 행열 구분되어야지 · 인덱스도").
+   아래 통계(날짜별 인원·레벨 줄)와 오른쪽 통계(사람별 횟수) 모두 한 줄 걸러·한 열 걸러 5% 어둡게, 둘이 겹치는 칸은 한 단계 더.
+   색을 바꾸지 않고 같은 바탕 위에 옅은 막을 한 겹 얹는다(background-image) — "색을 바꾸면 눈 아파". 줄 이름·사람 이름 칸(td.nm)과
+   열 이름(th.stat-col)까지 띠를 잇는다: 안쪽 숫자만 칠하면 어느 줄·어느 열의 띠인지 가장자리에서 읽히지 않는다.
+   빨강·노랑 칸은 뜻이 있는 색이라 덮지 않고, 오른쪽 아래 귀퉁이('–'만 있는 칸)에는 넣지 않는다.
+   줄·열을 세는 것은 nth-child다 — 머리줄·사람 줄·통계 줄의 칸 수가 같아서 같은 열은 어느 줄에서나 같은 쪽이다. */
+table.grid tbody tr:nth-child(even) > td.nm,
+table.grid tbody tr:nth-child(even) > td.stat-col,
+table.grid td.stat-col:nth-child(even),
+table.grid th.stat-col:nth-child(even) { background-image: linear-gradient(var(--zebra), var(--zebra)); }
+table.grid tbody tr:nth-child(even) > td.stat-col:nth-child(even) { background-image: linear-gradient(var(--zebra2), var(--zebra2)); }
+table.grid tbody tr.level-foot-row:nth-child(n) > td.stat-col:not([data-day]):nth-child(n+4),
+table.grid tbody tr:nth-child(n) > td.stat-col.stat-short:nth-child(n),
+table.grid tbody tr:nth-child(n) > td.stat-col.stat-over:nth-child(n),
+table.grid tbody tr:nth-child(n) > td.stat-col.stat-thin:nth-child(n),
+table.grid tbody tr:nth-child(n) > td.stat-col.stat-warn:nth-child(n),
+table.grid tbody tr.hl-row:nth-child(n) > td.nm { background-image: none; }
+@media print { table.grid td.nm, table.grid td.stat-col, table.grid th.stat-col { background-image: none !important; } }
+
 /* 근무를 고친 직후 "무엇이 달라졌는지"를 두세 번 깜빡여 보여준다. 표가 제자리에
    남게 되면서(app.js의 render keepScroll) 화면이 안 움직이니, 바뀐 칸이 눈에
    안 띄면 파트장은 눌린 건지조차 모른다. 근무 칸의 색(td span의 배경)은 그대로
@@ -288,11 +310,11 @@ td.flash-change { animation: flash-change 1s ease-in-out 3; }
    깜빡임이 그 아래 가려 아예 안 보인다 — 인원 숫자 칸(span 없음)만 깜빡이고 정작
    고친 칸은 안 깜빡였다. span에도 같이 건다. */
 table.grid td.cell.flash-change span { animation: flash-change 1s ease-in-out 3; }
-/* 미적용 편집으로 값이 달라진 인원 숫자 — 바뀐 근무 칸(td.pending)과 같은 점선.
+/* 미적용 편집으로 값이 달라진 인원 숫자 — 바뀐 근무 칸(td.pending)과 같은 보라, 다만 점선(칸이 아니라 따라 바뀐 숫자라서).
    깜빡임은 몇 초면 끝나니, 반영/취소할 때까지 남는 표시가 따로 있어야 한다.
    기준 미달의 빨강(.stat-short)은 배경색이라 이 테두리와 겹쳐도 서로 안 가린다. */
 .level-foot-row .stat-col.count-changed {
-  outline: 2px dashed var(--warn); outline-offset: -2px; font-weight: 800;
+  outline: 2px dashed var(--pend); outline-offset: -2px; font-weight: 800;
 }
 @media (prefers-reduced-motion: reduce) {
   /* 깜빡임을 끄는 사람에게는 한 번만 밝게 떴다 사라지게 — 표시 자체는 남긴다. */
@@ -323,7 +345,10 @@ td.sseung span { background: #DDEBF7; color: #1C2523; }
 td.sy1 span, td.sy2 span, td.sy3 span, td.sy4 span { background: #FFF2CC; color: #1C2523; }
 
 td.locked, .lg-lock { outline: 2.5px solid var(--hard); outline-offset: -2.5px; }
-td.pending, .lg-pend { outline: 2px dashed var(--warn); outline-offset: -2px; }
+/* 미적용 편집 — 보라 굵은 실선(사용자 2026-12-19: "미적용 편집은 보라 테두리, 적용·생성하면 사라지게"). 예전의 얇은 갈색 점선은
+   T·OFF 같은 옅은 칸에서 거의 안 보여, 깜빡임이 끝나면 어느 칸을 고쳤는지 찾을 수 없었다. 보라는 금색(원티드)·빨강(위반·고정)
+   어느 것과도 안 겹치고 어두운 N 칸 위에서도 보인다. 적용하거나 다시 만들면 이 클래스가 빠지고, 적용된 칸에는 따로 표시를 두지 않는다. */
+td.pending, .lg-pend { outline: 3px solid var(--pend); outline-offset: -3px; }
 /* 원티드(신청·리더지정) 반영 칸 — 근무유형 색은 유지한 채 노란 틴트를 덧씌워 표시 */
 /* N/NK처럼 어두운 근무색 위에서는 얇은 틴트만으로 잘 안 보여서, 안쪽에 진한 골드
    테두리를 겹쳐 어떤 근무색 위에서도 또렷이 구분되게 한다. */
@@ -929,6 +954,15 @@ button.small { font-size: .75rem; padding: 5px 11px; margin-top: 6px; }
 .out-checks .hist-btn small { font-size: .65625rem; font-weight: 600; opacity: .8; }
 .out-checks .hist-btn:hover, .out-checks .hist-btn:focus-visible { background: #C77C1E; color: #fff; }
 @media (prefers-color-scheme: dark) { .out-checks .hist-btn { color: #F0B26A; border-color: #B8792A; } }
+/* 결과 화면의 '원티드 우선' 체크(사용자 2026-12-19) — 입력 화면의 같은 옵션과 한 값이다. 단추 줄의 알약들과 같은 키·글자 크기.
+   켜진 것은 칠해 보인다. 지금 표는 다시 짜지 않고 다음에 다시 만들 때부터 반영된다(app.js setWantedFirst). */
+.out-checks .wf-result { box-sizing: border-box; display: inline-flex; align-items: center; gap: 3px; height: 22px; margin: 0; padding: 0 7px 0 5px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--card); font-size: .71875rem; font-weight: 600; line-height: 1;
+  color: var(--sub); cursor: pointer; white-space: nowrap; }
+.out-checks .wf-result input { margin: 0; width: 13px; height: 13px; accent-color: var(--accent); }
+.out-checks .wf-result.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+@media (max-width: 680px) { .out-checks .wf-result { height: 26px; } }
+@media print { .wf-result { display: none; } }
 @media print { .out-checks .hist-btn { display: none; } }
 .out-checks .night-enter { border-color: var(--accent); color: var(--accent); font-weight: 700; }
 .out-checks .night-enter:hover, .out-checks .night-enter:focus-visible { background: var(--accent); color: var(--on-accent); }
@@ -940,6 +974,20 @@ button.small { font-size: .75rem; padding: 5px 11px; margin-top: 6px; }
    · 360px 폰에서는 1px이 모자라 단추 사이를 1px 좁힌다. */
 #tableFullBtn[aria-pressed="true"] { font-weight: 700; }
 @container (min-width: 901px) and (max-width: 960px) { .file-bar .fb-long { display: none; } }
+/* 단추 줄이 다섯이 됐다(2026-12-19 — 야간 단추 오른쪽에 '원티드 우선' 체크, 약 105px). 1280·1366px 창(표 영역 901~1000px)에서 그 체크가
+   혼자 다음 줄로 떨어지지 않도록 파일 단추의 화살표를 빼고 여백을 좁힌다(1024px 창이 이미 그렇게 한다 — 색으로 무게는 그대로 갈린다).
+   1440px 창(표 영역 1001~1100px)은 '엑셀 수정본 되올리기'를 '되올리기'로 줄이는 것만으로 선다. 그보다 넓으면 손대지 않는다. */
+@container (min-width: 901px) and (max-width: 1000px) {
+  .file-bar .fb-long { display: none; }
+  .file-bar .file-btn { padding: 4px 6px; gap: 4px; }
+  .file-bar .file-btn.sub { min-width: 0; }
+  .file-bar .file-btn.dl::before, .file-bar .file-btn.up::before { content: none; }
+}
+@container (min-width: 901px) and (max-width: 960px) { .out-checks .wf-result .wf-ico { display: none; } }   /* 1280px 창 — 그림 글자 몫(18px)까지 내야 여유가 남는다 */
+@container (min-width: 1001px) and (max-width: 1100px) { .file-bar .fb-long { display: none; } }
+/* 파일 줄 아래의 안내("적용 안 한 편집이 있어 …")는 단추 넷의 너비 안에서 줄을 바꾼다 — 한 줄로 길게 서면 그 너비만큼 왼쪽 제목 덩어리가
+   눌려 단추 줄이 네댓 줄로 쌓였다(고친 칸이 생기는 순간 표가 100px 아래로 밀렸다). 너비 0에서 시작해 부모 너비까지만 늘어난다. */
+@container (min-width: 621px) { .file-bar-note:not(.sample-result) { width: 0; min-width: 100%; } }
 @media (max-width: 680px) { .out-checks { gap: 3px; } }
 @media print { .night-enter { display: none; } }
 .night-stage-bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--code-bg); font-size: .8125rem; }
@@ -1600,7 +1648,11 @@ details.form-sec[open] > summary .sec-sum { display: none; }
    한 줄(병동·연월·회차 + 범례·수정주의근무·전체 화면 닫기·되돌리기)과 야간 띠·이름 강조 줄, 고친 칸이 있을 때의 적용 줄(.full-pend)뿐이다.
    폰·낮은 창에서도 같은 배치다(#app을 창 높이에 묶고 표 상자만 스크롤) — 그래서 위의 '폰은 페이지째 스크롤' 규칙을 여기서 되돌린다.
    문의 파일을 보는 중이라는 띠(#vocViewBar)와 '예제 값으로 만든 근무표' 줄은 남긴다 — 무엇을 보고 있는지는 감추면 안 된다. */
-.full-pend { display: none; }
+/* 적용 줄(.full-pend)은 전체 화면이 아니어도 표 오른쪽 위에 보인다(사용자 2026-12-19: "안 전체 화면에서도 우측에 그거 숨어 있는 게 아니고
+   표 우상단쯤에 있게"). 예전에는 전체 화면에서만 보였고 원래 화면에서는 오른쪽 패널의 '수정' 탭 안에 있어, 다른 탭을 보고 있으면
+   고친 칸을 적용할 단추가 눈앞에 없었다. 패널의 단추도 그대로 둔다 — 같은 함수를 부른다. */
+.full-pend { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; margin: 0 0 6px; padding: 5px 10px;
+  border: 1px solid var(--pend); border-radius: 8px; background: var(--code-bg); font-size: .8125rem; }
 html.table-full-root, body.table-full { height: 100%; overflow: hidden; }   /* html 쪽은 app.js가 같이 붙인다(:has는 옛 엣지에 없다) */
 body.table-full #app { height: 100vh; height: 100dvh; min-height: 0; }
 body.table-full header, body.table-full #resultStrip, body.table-full #sidePane { display: none !important; }
@@ -1617,8 +1669,7 @@ body.table-full .out-head .output-title, body.table-full .file-bar, body.table-f
 body.table-full #nextMonthCard, body.table-full .upload-branch, body.table-full .carry-warning { display: none; }
 body.table-full .out-sub { display: inline-flex; }   /* 폰에서 풀어 둔 묶음(display:contents)을 다시 한 줄로 */
 body.table-full #tableFullBtn { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-body.table-full .full-pend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 6px; padding: 6px 10px;
-  border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); font-size: .8125rem; }
+body.table-full .full-pend { justify-content: flex-start; padding: 6px 10px; }   /* 전체 화면에서는 예전 자리(왼쪽) 그대로 */
 .full-pend .fp-count { margin-right: 4px; }
 .full-pend button { margin: 0; min-height: 30px; padding: 4px 12px; border-radius: 8px; font-weight: 700; font-size: .8125rem; }
 .full-pend button.alt { background: var(--card); color: var(--accent); }

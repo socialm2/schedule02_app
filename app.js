@@ -733,6 +733,27 @@ function renderMinStaffTable() {
   updateMinStaffDowToggle();
 }
 
+// 근무인력 표에서 Tab은 아래 칸으로 간다(사용자 2026-12-19: "탭 누르면 빈칸 아래로 내려가게 — 우측 이동 말고"). 파트장은 평일 D·E·N·prn을
+// 세로로 채운 뒤 토요일·공휴일 열로 넘어간다 — 브라우저의 Tab은 문서 순서(오른쪽)라 한 줄에 한 번씩 되돌아와야 했다.
+// 열의 맨 아래에서는 다음 열의 맨 위로, Shift+Tab은 거꾸로. 표의 첫 칸에서 Shift+Tab·끝 칸에서 Tab은 막지 않는다 — 표 밖으로 나가는 길이다.
+// 폰에서는 표가 카드로 접혀(근무마다 한 덩어리) 문서 순서가 곧 세로라 그대로 둔다.
+document.getElementById("minStaffTable").addEventListener("keydown", (ev) => {
+  if (ev.key !== "Tab" || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+  const inp = ev.target.closest("input");
+  if (!inp || window.matchMedia("(max-width: 680px)").matches) return;
+  const rows = [...document.querySelectorAll("#minStaffTable tbody tr")].map(tr => [...tr.querySelectorAll("input")]);
+  const r = rows.findIndex(row => row.includes(inp));
+  if (r < 0) return;
+  const c = rows[r].indexOf(inp), nRow = rows.length, nCol = rows[r].length;
+  const idx = c * nRow + r + (ev.shiftKey ? -1 : 1);
+  if (idx < 0 || idx >= nRow * nCol) return;
+  const next = (rows[idx % nRow] || [])[Math.floor(idx / nRow)];
+  if (!next) return;
+  ev.preventDefault();
+  next.focus();
+  if (next.select) next.select();
+});
+
 // 표 밖의 버튼·설명 문구 — 무엇을 하는 기능인지, 지금 어떤 상태인지 글로 알려준다
 // (예전엔 "평일 ▾" 헤더를 눌러야 펼쳐지는 숨은 토글이라 처음 쓰는 사람은 알 수 없었다).
 function updateMinStaffDowToggle() {
@@ -1859,20 +1880,23 @@ let genDriven = null;   // 꼼꼼히 만들기 진척 {done,total,at,avg} — �
 let genThorough = false;
 function thoroughOn() { const c = $("#thoroughChk"); return !!(c && c.checked); }
 // 원티드 우선 체크는 근무정보 묶음(.info-section) 밖이라 그 묶음의 저장 이벤트가 안 닿는다 — 따로 저장한다. 값은 '근무표 생성' 때
-// 설정과 함께 엔진에 간다(그 뒤의 재생성·편집 적용은 그때 만든 설정 그대로). 표가 있을 때 바꾸면 그 사실을 알린다.
+// 설정과 함께 엔진에 간다.
+// 만든 표가 있으면 엔진의 설정에도 같은 값을 넣는다(setWantedFirst) — 결과 화면의 체크와 한 값이다. 예전 안내는 "'근무표 생성'을
+// 다시 누르면 반영됩니다"였는데, 이제는 재생성·나머지 자동 생성에도 반영된다.
 document.getElementById("wantedFirstChk")?.addEventListener("change", (e) => {
-  saveSettings();
-  if (ST) showToast(`원티드 우선 ${e.target.checked ? "켬" : "끔"} — '근무표 생성'을 다시 누르면 반영됩니다`);
+  setWantedFirst(!!e.target.checked, "input");
 });
 function genOpts() {
   if (!thoroughOn()) return { method: "POST" };
   const body = { attempts: THOROUGH_ATTEMPTS };
   return { method: "POST", body: JSON.stringify(body), onProgress: onGenProgress };
 }
-// attempt_key와 같은 순서(운영 필수 → 숙련도 → 공평성 → 전체 → 앞 시드, 2026-10-30). 화면 표시(지금까지 최선·점수표
-// 접기)에만 쓴다 — 최종 선택은 엔진(choose_attempt) 한 벌이다.
+// attempt_key와 같은 순서(그 밖의 필수 → 0명인 근무 → 절반 미만 → 모자란 사람 + 숙련도 → 형평성 점수 → 전체 → 앞 시드, 2026-12-18).
+// 화면 표시(지금까지 최선·점수표 접기)에만 쓴다 — 최종 선택은 엔진(choose_attempt) 한 벌이다. 깊이 필드가 없는 옛 기록
+// (받은 문의의 점수표)은 예전 순서(운영 필수 → 숙련도 → 점수)가 된다 — 엔진의 attempt_key와 같은 대체값이다.
 function attemptBetter(a, b) {
-  const key = x => [x.blocking, x.h15, -Math.round((x.one || 0) * 10), x.hard, x.seed];   // 3번째 = 형평성 점수(높을수록 좋다)
+  const key = x => [x.other ?? x.blocking, x.dz || 0, x.dh || 0, Math.round(((x.dshort || 0) + (x.h15 || 0)) * 10),
+    -Math.round((x.one_raw ?? x.one ?? 0) * 10), x.hard, x.seed];   // 5번째 = 형평성 점수(높을수록 좋다)
   const ka = key(a), kb = key(b);
   for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i] < kb[i];
   return false;
@@ -2683,7 +2707,7 @@ function renderGrid() {
     // 무늬의 이름이지 뜻이 아니라서 무엇을 켜는지 읽히지 않았다(사용자 2026-11-14). 하루 동안은 늘 켜 두었는데 표의 절반에
     // 기호가 얹혀 촘촘했다 — 칸을 손으로 고칠 때만 켜면 된다. 기본은 꺼짐, 기기에 기억.
     `<button type="button" class="legend-toggle" id="hatchToggle" data-view="hatch" aria-pressed="${viewOpt("hatch") ? "true" : "false"}" ` +
-      `title="${escAttr(hatchTitle())}">수정주의근무</button>${nightEnterBtn()}${historyBtns()}</span></span></div>` +
+      `title="${escAttr(hatchTitle())}">수정주의근무</button>${nightEnterBtn()}${wantedFirstResultChk()}${historyBtns()}</span></span></div>` +
     // (2026-11-14 한나절 동안 여기에 '추가검토' 체크가 있었다 — 추가 검토 표식을 켜고 끄는. 같은 날 없앴다: 표식을 눈에 덜 띄는
     //  밑줄로 바꾸고 늘 보이게 했다. 뜻은 범례에 있다.)
     fileBarHtml() + `</div>`;
@@ -2697,8 +2721,12 @@ function renderGrid() {
   }
   // 인력난 안내는 결과를 볼 때도 남아 있어야 한다 — 위반이 왜 남았는지에 대한 답이라,
   // 대기화면에서 스쳐 지나가고 말면 파트장은 "왜 위반이 있지"만 보게 된다.
+  // 그 아래에 **무엇이** 모자란지 한 줄씩(엔진 staffing_checks의 lines) — 어느 근무를 설 사람이 모자란지, 어느 날이 비는지.
+  // "인원이 부족합니다"만으로는 파트장이 할 수 있는 것이 없다.
   if (lastStaffing && lastStaffing.message) {
-    html += `<p class="carry-warning">⚠ ${esc(lastStaffing.message)}</p>`;
+    const lines = (lastStaffing.lines || []).filter(t => !lastStaffing.message.startsWith(t));
+    html += `<p class="carry-warning" id="staffingNote">⚠ ${esc(lastStaffing.message)}` +
+      lines.map(t => `<br><span class="staffing-line">· ${esc(t)}</span>`).join("") + `</p>`;
   }
   // 지정 인원을 산술적으로 못 채우는 경우 — 인력 압박과 별개로 알려준다. 하드 규칙이라
   // 못 채우면 위반이 남는데, 인원이 모자라서 못 채우는 것은 다시 돌려도 안 된다.
@@ -2969,6 +2997,34 @@ function nightEnterBtn() {
     `🌙 야간만 보고 근무 만들기</button>`;
 }
 
+// 결과 화면의 '🙋 원티드 우선' — 야간 단추의 오른쪽(사용자 2026-12-18: "야간만 보기 우측에 원티드 우선 옵션 넣어줘. 입력화면과 같은
+// 옵션으로 반영되게 … 내가 클릭해서 해제하면 해제되는 거야"). 입력 화면의 체크(#wantedFirstChk)와 **같은 값**이다 — 한쪽을 바꾸면
+// 다른 쪽도 바뀌고 이 브라우저가 기억한다. 지금 표는 다시 짜지 않는다: 다음에 다시 만들 때(위반 없게 재생성 · 나머지 자동 생성 ·
+// 되올리기 뒤 재생성)부터 반영된다. 야간만 보는 화면에서도 보인다(야간 단추는 그때 사라지지만 이것은 남는다 — '나머지 자동 생성'이
+// 이 값을 쓴다). 받은 문의를 보는 화면에서는 그리지 않는다. 값은 엔진의 설정(ST.wanted_first_next)을 따른다.
+function wantedFirstResultChk() {
+  if (VOC_VIEW) return "";
+  const on = !!ST.wanted_first_next;
+  return `<label class="wf-result${on ? " on" : ""}" id="wantedFirstResult" title="최소인력이 모자라도 휴무·연차·근무 신청을 먼저 반영합니다(입력 화면의 같은 옵션). ` +
+    `지금 표는 그대로이고, 다음에 다시 만들 때부터 반영됩니다 — 위반 없게 재생성 · 나머지 자동 생성 · 되올리기 뒤 재생성.">` +
+    `<input type="checkbox" id="wantedFirstResultChk"${on ? " checked" : ""}> <span class="wf-ico" aria-hidden="true">🙋</span> 원티드 우선</label>`;
+}
+async function setWantedFirst(on, from) {
+  const inp = $("#wantedFirstChk");
+  if (inp) inp.checked = on;
+  saveSettings();
+  if (!ST || VOC_VIEW) return;
+  try {
+    ST = await api("/api/wanted_first", { method: "POST", body: JSON.stringify({ on }) });
+    if (from === "result") render({ keepScroll: true });
+    showToast(`원티드 우선 ${on ? "켬" : "끔"} — 지금 표는 그대로입니다. 다음에 다시 만들 때부터 반영됩니다`);
+  } catch (e) { /* 오류 문구는 api()가 띄웠다 */ }
+}
+document.getElementById("gridContent").addEventListener("change", (ev) => {
+  const t = ev.target;
+  if (t && t.id === "wantedFirstResultChk") setWantedFirst(!!t.checked, "result");
+});
+
 function nightStageBar() {
   if (ST.night_stage) {
     const pend = (ST.pending || []).length;
@@ -3054,10 +3110,10 @@ function sideTabItems() {
   let fair = { label: ST && ST.night_stage ? "야간 균등" : "형평성", v: "–", cls: "", title: "형평성 점수(100점 만점, 참고용)" };
   if (f) {
     const night = !!ST.night_stage, a = night ? nightAxis(f) : null;
-    const base = night ? (a && a.score != null ? Math.round(a.score) : null) : fairOneNumber(f);
+    const base = night ? (a && a.score != null ? Math.round(axisShown(a)) : null) : fairOneNumber(f);
     const grade = night ? (a && a.grade) : f.grade, k = grade && grade.key;
     const fe = ST.fair_edited, ae = night && fe ? nightAxis(fe) : null;
-    const edited = night ? (ae && ae.score != null ? Math.round(ae.score) : null) : (fe ? fairOneNumber(fe) : null);
+    const edited = night ? (ae && ae.score != null ? Math.round(axisShown(ae)) : null) : (fe ? fairOneNumber(fe) : null);
     if (base != null) {
       // 숫자 뒤에 작은 '점' — 옆 단추들의 수는 건수라, 단위가 없으면 이것만 점수라는 것이 안 읽힌다(사용자 2026-11-13).
       fair.v = `<b data-fair-strip="${base}">${base}</b>` + (edited != null ? `<span class="strip-arrow">→</span><b data-fair-edited="${edited}">${edited}</b>` : "") + `<small class="st-u">점</small>`;
@@ -3067,7 +3123,7 @@ function sideTabItems() {
   }
   return [
     { tab: "fair", extra: " fair-strip" + (ST && ST.fair_edited ? " editing" : ""), ...fair },
-    { tab: "hard", label: "필수 위반", v: String(r.hard_count), cls: r.hard_count ? "bad" : "ok", title: "필수 위반과 인력 미달" },
+    { tab: "hard", label: "필수 위반", v: String(r.hard_count), cls: r.hard_count ? "bad" : "ok", title: r.hard_count && depthText(r) ? `필수 위반 ${r.hard_count}건 — ${depthText(r)}` : "필수 위반과 인력 미달" },
     { tab: "soft", label: "추가 검토", v: String(soft), cls: soft ? "warn" : "", title: "원칙이지만 인원 사정상 못 맞출 수 있는 항목" },
     // 원티드 — 신청 중 몇 건이 반영됐나(반영/전체). '상세 자료' 안에 접혀 있던 것을 따로 뺐다(사용자 2026-11-13: "중요해") —
     // 파트장이 표를 받고 가장 먼저 답해야 하는 질문이 "내 신청 들어갔어요?"인데 탭을 열고 또 펴야 보였다.
@@ -3264,7 +3320,8 @@ function tableFullBtn() {
   return `<button type="button" class="full-toggle" id="tableFullBtn" aria-pressed="${TABLE_FULL ? "true" : "false"}" ` +
     `title="${escAttr(tableFullTitle())}">${tableFullLabel()}</button>`;
 }
-// 전체 화면에서만 보이는 줄(style.css). 고친 칸이 있을 때만 그린다 — 고칠 때마다 표를 다시 그리므로 늘 지금 개수다.
+// 표 위의 적용 줄. 고친 칸이 있을 때만 그린다 — 고칠 때마다 표를 다시 그리므로 늘 지금 개수다. 처음에는 전체 화면에서만 보였는데
+// 원래 화면에서도 표 오른쪽 위에 둔다(사용자 2026-12-19 — 패널의 '수정' 탭 안에만 있으면 다른 탭을 볼 때 적용할 단추가 눈앞에 없다).
 function fullPendBar() {
   const n = (ST.pending || []).length;
   if (!n || ST.night_stage) return "";
@@ -3362,7 +3419,7 @@ function fileBarHtml() {
 // 8A가 있으면 0만 늘어선 줄이 하나 생긴다.
 //
 // 최소인력 기준은 기준이 걸린 줄에만 칠한다. 빨강 = 미달(H1-1), 노랑 = 초과(H1-4, 검사기와 같은
-// '기준+1 이상' — 반일 0.5 때문에 기준보다 0.5 많은 것은 초과가 아니다).
+// '기준+1 이상' — 반일 0.5 때문에 기준보다 0.5 많은 것은 초과가 아니다). 밤 줄의 초과만 빨강이다(H1-7, 필수).
 //   D·E   코드 줄 그대로.
 //   밤    NK가 있는 병동은 N·NK 줄은 그냥 세고, 그 아래 'N+NK' 줄에 기준. NK가 없으면 N 줄에.
 //   prn   8A·9A·10A·prn·반일 코드 줄은 사람 수(반일도 1명 — 오른쪽 횟수 열과 같은 셈법),
@@ -3441,7 +3498,7 @@ function dutyRowTip(sp) {
   if (sp.kind === "total") return "prn 계열 합계 — 8A·9A·10A·prn 등을 더한 수(반일 8AH·9AH·9H*는 0.5명). 최소인력 prn 기준이 이 줄에 걸립니다(빨강 미달·노랑 초과).";
   if (sp.kind === "designated") return "가능근무에 '지정'을 적은 사람 중 그날 D·E·N·prn 어딘가에 선 수(반일도 1명). 최소인력 '지정' 기준 — 미달만 빨강.";
   if (sp.kind === "other") return `${sp.label} — 그날 이 코드인 사람 수(파트장 제외). 최소인력에는 안 셉니다.`;
-  if (sp.need) return `${sp.label} — 그날 이 코드인 사람 수(파트장 제외). 최소인력 ${sp.need} 기준이 이 줄에 걸립니다(빨강 미달·노랑 초과).`;
+  if (sp.need) return `${sp.label} — 그날 이 코드인 사람 수(파트장 제외). 최소인력 ${sp.need} 기준이 이 줄에 걸립니다(${sp.need === "N" ? "빨강 미달·빨강 초과 — 밤은 기준보다 많이 세우지 않습니다" : "빨강 미달·노랑 초과"}).`;
   return `${sp.label} — 그날 이 코드인 사람 수(파트장 제외). 기준은 아래 ${sp.label === "N" || sp.label === "NK" ? "N+NK" : "prn 합계"} 줄.`;
 }
 // 그날 그 줄의 기준 판정 — 화면 색과 월간 보고가 같이 쓴다. need가 null이면 기준이 없는 줄.
@@ -3449,7 +3506,12 @@ function dutyNeedState(sp, d, c) {
   const min = ST.days[d] && ST.days[d].min;
   if (!sp.need || !min) return { need: null, short: false, over: false };
   const need = min[sp.need] || 0;
-  return { need, short: c < need, over: sp.upper && c >= need + 1 };
+  // 밤(N·NK) 초과는 필수 위반(H1-7)이라 미달과 같은 빨강이다 — D·E·prn 초과는 노랑 그대로(H1-4, 추가 검토).
+  const over = sp.upper && c >= need + 1;
+  // 다만 2일 밤이 '1일에 밤을 시작한 사람이 이어 서서' 넘친 만큼은 줄일 수 없는 것이라 노랑이다(엔진이 센다 — report.forced_night_over,
+  // constraints.forced_night_over_on_day2). 검사 목록도 그 줄을 추가 검토로 적는다 — 색과 목록이 어긋나면 안 된다.
+  const forced = d === 1 && sp.need === "N" && c - need <= ((ST.report || {}).forced_night_over || 0);
+  return { need, short: c < need, over, overHard: over && sp.need === "N" && !forced };
 }
 
 // 하단 통계(날짜별 인원 줄 + 듀티별 레벨 줄 여섯)의 '화면에 보이는 값' 한 벌.
@@ -3515,7 +3577,7 @@ function renderDailyStaffCountRows(foot) {
         // "내가 고쳐서 이렇게 된 숫자"를 나중에도 알아볼 수 있다. 기준 미달의 빨강은
         // 그대로 둔다(배경색과 테두리라 서로 가리지 않는다).
         const moved = BASE_FOOT && BASE_FOOT[k] && BASE_FOOT[k][d] !== foot[k][d];
-        const cls = "stat-col" + (st.short ? " stat-short" : st.over ? " stat-over" : "") +
+        const cls = "stat-col" + (st.short || st.overHard ? " stat-short" : st.over ? " stat-over" : "") +
           (moved ? " count-changed" : "");
         const base = moved ? `\n수정 전 ${BASE_FOOT[k][d]}명 → 지금 ${c}명` : "";
         const judge = st.need === null ? ""
@@ -3857,7 +3919,7 @@ function magazineHtml() {
   const strictDays = [...new Set(strict.filter(v => v.day).map(v => v.day))].sort((a, b) => a - b);
   const shortDays = (r.daily || []).filter(x => x.ok === false).map(x => x.day).filter(Boolean);
   const reqTot = (r.requests && r.requests.total) || 0, reqAcc = (r.requests && r.requests.accepted) || 0;
-  const ACTION = { "H1-1": "최소인력 미달 — 2절 일별 인원에서 그날 그 근무의 칸을 채우거나 기준을 확인", "H1-5": "조에 숙련도 4 이상이 없음 — 그날 Lv4+(밤은 야간리더)를 배치하거나 생성 전 하한 안내 확인",
+  const ACTION = { "H1-1": "최소인력 미달 — 2절 일별 인원에서 그날 그 근무의 칸을 채우거나 기준을 확인", "H1-7": "밤 인원이 기준보다 많음 — 그날 야간 한 명을 다른 날로 옮기거나 빼기(밤은 기준보다 많이 세우지 않습니다)", "H1-5": "조에 숙련도 4 이상이 없음 — 그날 Lv4+(밤은 야간리더)를 배치하거나 생성 전 하한 안내 확인",
     "H1-6": "지정 가능자 부족 — 그날 지정 가능자가 근무하도록 조정", "H2-4": "하루짜리 야간 — 블록(2~3일)으로 묶기", "H2-5": "야간 뒤 휴식 부족 — 블록 뒤 이틀을 비우기", "H3-1": "연속근무 초과 — 블록 사이 OFF", "H3-2": "E 다음날 D — 이음새 바꾸기", "H3-3": "쉬는 날 없이 D·E·야간 — 야간 앞을 D나 E 한 가지로", "H6-3": "E→OFF→D — 이음새 바꾸기" };
   const ruleLabel = rule => ACTION[rule] || "1절의 내용대로 그 칸을 확인";
   const grouped = [];
@@ -3952,7 +4014,7 @@ function magazineHtml() {
   // --- 5-1 공정성 점수 · 5-2 내 달 요약 — 숫자와 문장 모두 엔진(fairscore.py)이 만든 것(화면 '공정성 점수' 칸과 같다)
   const fr = ST.fair || {}, fax = fr.axes || [];
   const cu = fr.cumulative;
-  const sec5a = fax.length ? `<h2>5-1. 형평성 점수 <span class="sub">종합 <b>${fr.total == null ? "–" : Math.round(fr.total)}</b> / 100 · ${esc(fr.grade ? fr.grade.label : "")}</span></h2><table class="t small"><tr><th>축</th><th>가중</th><th>점수</th><th>등급</th><th>근거</th></tr>${fax.map(a => `<tr>${td(esc(a.name))}${td(a.weight)}${td(`<b>${a.score == null ? "–" : Math.round(a.score)}</b>`)}${td(esc(a.grade ? a.grade.label : ""), a.grade && a.grade.key === "low" ? "bad" : a.grade && a.grade.key === "mid" ? "warn" : "")}${td(esc(a.text || ""))}</tr>`).join("")}</table>` +
+  const sec5a = fax.length ? `<h2>5-1. 형평성 점수 <span class="sub">종합 <b>${fr.total == null ? "–" : Math.round(fr.total)}</b> / 100 · ${esc(fr.grade ? fr.grade.label : "")}</span></h2><table class="t small"><tr><th>축</th><th>가중</th><th>점수</th><th>등급</th><th>근거</th></tr>${fax.map(a => `<tr>${td(esc(a.name))}${td(a.weight)}${td(`<b>${a.score == null ? "–" : Math.round(axisShown(a))}</b>`)}${td(esc(a.grade ? a.grade.label : ""), a.grade && a.grade.key === "low" ? "bad" : a.grade && a.grade.key === "mid" ? "warn" : "")}${td(esc(a.text || ""))}</tr>`).join("")}</table>` +
     (fr.fatigue_text ? `<p class="small">추가 지표 — ${esc(fr.fatigue_text)}</p>` : "") +
     (fr.change_text ? `<p class="small">변경 최소성: ${esc(fr.change_text)}</p>` : "") +
     (cu ? `<p class="small"><b>누적 형평</b> ${esc(cu.text || "")}${cu.method ? ` <span class="sub">${esc(cu.method)}</span>` : ""}</p>${(cu.items || []).length ? `<ul class="small">${cu.items.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : "<p class='sub'>누적 기준으로 쏠린 사람 없음.</p>"}` : "<p class='sub'>누적 형평은 연간근무표(입력②)를 올렸을 때만 실린다.</p>") +
@@ -4736,14 +4798,51 @@ window.undoEdit = undoEdit;
 // tests/test_pyodide_sync.py가 잡게 이 상수 이름을 그대로 둘 것.
 const BEST_EFFORT_NAMES = "주간 블록 길이(H6-1)·야간 목표 횟수(H6-4)·월 OFF 하한(H4-1)·최소인력 상한(H1-4)·긴 연속 휴무(H4-2)·수면오프(H7-1)";
 
+// 필수 위반의 머리 줄 — 건수 옆에 **모자란 자리가 얼마나 깊은지**를 같이 적는다. 건수만 적으면 한 달 내내 초번이 없는 표(62건)가
+// 사람이 넣은 칸의 연속근무만 남은 표(263건)보다 가벼워 보인다(가혹 조건 실험 2026-12-18). 머리 배너 · 확정 전 확인 창 · 탭의
+// 풀이가 이 한 줄을 같이 쓴다 — 따로 적으면 한 곳만 낡는다. 숫자는 엔진이 센다(report.depth — constraints.shortage_depth).
+// '절반 미만'은 0명인 칸을 뺀 수다(엔진의 half는 0명을 포함한다 — 두 조각을 더하면 '절반도 못 채운 칸' 전부).
+function depthText(r) {
+  const d = r && r.depth;
+  if (!d) return "";
+  const parts = [];
+  if (d.zero) parts.push(`0명인 근무 ${d.zero}칸`);
+  if (d.half - d.zero > 0) parts.push(`절반 미만 ${d.half - d.zero}칸`);
+  if (d.short) parts.push(`모자란 사람 ${fmtNum(d.short)}인원-일`);
+  return parts.length ? parts.join(" · ") : "모자란 자리 없음";
+}
+function fmtNum(x) { return Number.isInteger(x) ? String(x) : String(Math.round(x * 10) / 10); }
+// 필수 위반을 **깊이 빈 칸부터** 세운다 — 0명인 칸 → 절반 미만 → 나머지 미달(빈 비율이 큰 순) → 그 밖의 규칙. 같은 깊이는 날짜순.
+// 예전에는 엔진이 낸 순서(규칙별 · 날짜순)라 '15일 E 0/9'가 '1일 D 8/9' 아래 스무 줄째에 있었다. 미달 줄의 깊이는 엔진이 준
+// have·need로 본다(문장을 뜯어 읽지 않는다). prn 미달은 0명이어도 '0명인 근무'에 넣지 않는다 — 깊이 숫자와 같은 셈.
+function splitHardByDepth(list) {
+  const shorts = [], others = [];
+  for (const v of list) (v.rule === "H1-1" && v.need > 0 ? shorts : others).push(v);
+  const rank = v => v.key === "prn" ? 2 : v.have <= 0 ? 0 : v.have * 2 < v.need ? 1 : 2;
+  const ratio = v => (v.need - v.have) / v.need;
+  shorts.sort((a, b) => rank(a) - rank(b) || ratio(b) - ratio(a) || (a.day || 0) - (b.day || 0));
+  return { shorts, others };
+}
+// 미달이 아닌 필수 규칙의 묶음 이름 — 같은 규칙이 수십 줄이면(사람이 넣은 칸의 연속근무 260줄 등) 규칙별로 접는다.
+const HARD_GROUP_NAMES = {
+  "H1-2": "파트장 근무 설정과 다른 칸", "H1-3": "가능근무가 아닌 근무", "H1-5": "조에 숙련도 4 이상이 없는 날",
+  "H1-6": "지정 가능자가 모자란 날", "H1-7": "밤 인원이 기준보다 많은 날", "H2-2": "야간전담의 야간 횟수가 목표와 다름",
+  "H2-3": "야간이 너무 길게 이어짐", "H2-4": "하루짜리 야간", "H2-5": "야간 뒤 휴식 부족", "H2-6": "월 야간 상한 초과",
+  "H2-7": "야간불가인 사람의 야간", "H2-8": "야간 바로 뒤의 근무 · 하루짜리 야간", "H3-1": "연속근무 초과", "H3-2": "E 다음 날 D",
+  "H3-3": "쉬는 날 없이 D·E·야간", "H4-3": "연속 휴무가 너무 김", "H5-1": "전월 야간 뒤 휴식 미확보", "H5-2": "전월 말 단독 야간 미연결",
+  "H6-3": "E 뒤 하루만 쉬고 D",
+};
+
 function confirmDownloadWithViolations() {
   const r = ST && ST.report;
   if (!r || !r.hard_count) return true;
-  const lines = r.hard.filter(v => !v.best_effort).slice(0, 5)
+  const { shorts, others } = splitHardByDepth(r.hard.filter(v => !v.best_effort));
+  const lines = shorts.concat(others).slice(0, 5)
     .map(v => `  · ${v.rule} ${v.message}`).join("\n");
   const more = r.hard_count > 5 ? `\n  … 외 ${r.hard_count - 5}건` : "";
+  const depth = depthText(r);
   return confirm(
-    `필수 위반 ${r.hard_count}건이 남아 있는 근무표입니다.\n\n${lines}${more}\n\n` +
+    `필수 위반 ${r.hard_count}건이 남아 있는 근무표입니다.${depth ? `\n(${depth})` : ""}\n\n${lines}${more}\n\n` +
     `이 파일을 그대로 확정하면 위 칸은 사람이 직접 채워야 합니다.\n` +
     `그래도 내려받으시겠습니까?`);
 }
@@ -4761,9 +4860,9 @@ function feasibilityBanner(r) {
     const structural = !!(lastStaffing && lastStaffing.bounds && lastStaffing.bounds.message);
     const thorough = (window.__genMode || "").includes("thorough");
     const hint = fresh && !structural && !thorough
-      ? ` 아직 손대기 전이라면 입력 화면에서 <b>🔍 꼼꼼히 만들기</b>를 켜고 다시 생성해 보세요 — 3개 대신 9개를 만들어 골라, 필수 위반이 없는 표를 찾기도 합니다.`
+      ? `<br>아직 손대기 전이라면 입력 화면에서 <b>🔍 꼼꼼히 만들기</b>를 켜고 다시 생성해 보세요 — 3개 대신 9개를 만들어 골라, 필수 위반이 없는 표를 찾기도 합니다.`
       : "";
-    return `<p class="status-banner bad" id="hardBanner"${hint ? ' data-thorough-hint="1"' : ""}>⚠ <b>필수 위반 ${r.hard_count}건</b> — 이대로 확정하면 안 됩니다.
+    return `<p class="status-banner bad" id="hardBanner"${hint ? ' data-thorough-hint="1"' : ""}>⚠ <b>필수 위반 ${r.hard_count}건</b>${depthText(r) ? ` — <span id="hardDepth">${esc(depthText(r))}</span>` : ""}. 이대로 확정하면 안 됩니다.<br>
       아래 빨간 칸을 직접 고치거나, 인원·근무인력 기준을 조정해 다시 생성하세요.${hint}</p>`;
   }
   if (total > 0) {
@@ -4829,7 +4928,23 @@ function renderSide() {
   if (r.locked_note) hardHtml += `<p class="hint locked-note">🔒 ${esc(r.locked_note)}</p>`;
   if (!r.hard.length) hardHtml += `<p class="side-note all-clear">필수 위반도 추가 검토 항목도 없습니다.</p>`;
   // 필수 위반은 전부, 늘 펼쳐서 — 줄이거나 접지 않는다.
-  if (hardList.length) hardHtml += `<ul class="issue-list issue-list-scroll" id="hardIssues">${hardList.map(issueLi).join("")}</ul>`;
+  // 순서는 깊이 빈 칸부터(splitHardByDepth). 미달이 아닌 규칙이 6줄을 넘으면 규칙별로 접는다 — 같은 규칙 수십 줄이 미달 줄을
+  // 화면 밖으로 밀어내지 않게. 건수는 묶음마다 그대로 적고, 펴면 전부 나온다. 미달 줄은 접지 않는다.
+  if (hardList.length) {
+    const { shorts, others } = splitHardByDepth(hardList);
+    const fold = others.length > 6;
+    const flat = fold ? shorts : shorts.concat(others);
+    if (flat.length) hardHtml += `<ul class="issue-list issue-list-scroll" id="hardIssues">${flat.map(issueLi).join("")}</ul>`;
+    if (fold) {
+      const groups = new Map();
+      for (const v of others) { if (!groups.has(v.rule)) groups.set(v.rule, []); groups.get(v.rule).push(v); }
+      for (const [rule, list] of groups) {
+        hardHtml += `<details class="issue-group hard-group" id="hardGroup-${escAttr(rule)}">` +
+          `<summary>${esc(HARD_GROUP_NAMES[rule] || rule)} <span class="count-badge bad">${list.length}건</span></summary>` +
+          `<ul class="issue-list">${list.map(issueLi).join("")}</ul></details>`;
+      }
+    }
+  }
   // 인력 미달 — 미달이 없으면 칸 자체가 없다(예전엔 "전일 충족"만 적힌 빈 카드가 늘 떠 있었다).
   if (r.bad_days_count > 0) {
     // 아래 그리드 통계와 같은 이름으로 — 엔진의 N은 NK를 더한 값이고, prn은 prn 계열 합계(반일 0.5)다.
@@ -4957,7 +5072,7 @@ function renderSide() {
       '<th title="날짜·조마다 레벨 띠(1-2·3·4-5) 구성이 병동 비율에서 벗어난 사람 수의 합">조구성</th>' +
       '<th title="혼자 Lv4+인 조에 선 횟수가 고연차 평균에서 벗어난 횟수의 합">단독</th>' +
       '<th title="반려된 원티드 신청 건수">미반영</th>' +
-      '<th title="형평성 점수(0~100, 높을수록 좋음) — 운영필수·숙련도가 같은 표끼리는 이 점수가 높은 표를 고른다. ✓보다 높은 줄이 있으면 그 표에는 필수 위반이 더 많다" class="disp-col">점수</th></tr>' +
+      '<th title="형평성 점수(50~100, 높을수록 좋음) — 운영필수·숙련도가 같은 표끼리는 이 점수가 높은 표를 고른다. ✓보다 높은 줄이 있으면 그 표에는 필수 위반이 더 많다" class="disp-col">점수</th></tr>' +
       rows.map(a => {
         const cur = a.seed === ST.current_seed;
         const cls = (a.chosen ? "chosen " : "") + (cur ? "current " : "") + (shown.has(a.seed) ? "" : "attempt-fold");
@@ -4977,7 +5092,7 @@ function renderSide() {
        ["횟수", "D·E·N 횟수가 목표에서 벗어난 날수 합"], ["주말", "주말 근무가 평균에서 벗어난 날수"],
        ["조구성", "조의 숙련도 띠 구성이 병동 비율에서 벗어난 사람 수"], ["단독", "혼자 Lv4+인 조에 선 횟수의 쏠림"],
        ["미반영", "반려된 원티드 신청 수"],
-       ["점수", "화면 '형평성 점수'와 같은 숫자(0~100) — 운영필수·숙련도가 같은 표끼리는 이 점수가 높은 표를 고른다. ✓보다 높은 줄이 있으면 그 표에는 필수 위반이 더 많다"]]
+       ["점수", "화면 '형평성 점수'와 같은 숫자(50~100) — 운영필수·숙련도가 같은 표끼리는 이 점수가 높은 표를 고른다. ✓보다 높은 줄이 있으면 그 표에는 필수 위반이 더 많다"]]
         .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("") + `</dl></details>` +
       `<ul class="note-lines side-note"><li>앞 열부터 견줘 다르면 뒤 열은 보지 않습니다 — 운영 필수 → 숙련도 → 공평성 → 전체.</li>` +
       `<li>✓ = 점수가 가장 좋은 시드(기본값), ◀ = 지금 보는 표.</li><li><b>줄을 누르면 그 시드의 표로 바뀝니다</b>(다운로드도 그 표).</li>` +
@@ -5109,6 +5224,9 @@ function fairOneNumber(f) { return !f || f.total == null ? "–" : String(Math.r
 // 1단계(야간만 보기)에서는 종합 점수 대신 '야간 균등' 축 하나만 — 종합에는 주말·근무횟수처럼 2단계에서 다시
 // 짜일 주간 몫이 섞여 있어, 야간을 아무리 고쳐도 엉뚱하게 오르내린다.
 function nightAxis(f) { return f && Array.isArray(f.axes) ? f.axes.find(a => a.key === "night") : null; }
+// 축 점수의 화면 값 — 형평성 점수와 같은 눈금(50~100)으로 엔진이 옮겨 준 값(shown)이다(사용자 2026-12-19: "형평성 점수는 50~100 사이로").
+// 예전 판이 만든 문의 파일에는 shown이 없다 — 그때는 그 판이 보여 주던 값(score) 그대로 보인다.
+function axisShown(a) { return a.shown != null ? a.shown : a.score; }
 
 // 글 덩어리를 줄로 나눈다(사용자 2026-11-16: "출력 화면에 정보가 많은데 줄바꿈이 없어 정신없다"). 엔진이 주는 설명은 한 문자열이라
 // 쉼표·가운뎃점·마침표로 이어 붙어 온다 — 괄호 밖의 구분자에서만 가른다(괄호 안의 "목표 34.3, +9.7"은 한 덩어리).
@@ -5149,8 +5267,8 @@ function renderFairScore() {
     const a = nightAxis(f); if (!a || a.score == null) return "";   // 야간 대상이 없으면 견줄 수 없음
     const ae0 = nightAxis(ST.fair_edited), ae = ae0 && ae0.score != null ? ae0 : null;
     return `<div class="side-sec fair-sec" id="fairSec"><h3>야간 균등 <span class="count-badge">${esc(a.grade ? a.grade.label : "")}</span></h3>` +
-      `<div class="fair-total"><b class="${fairGradeClass(a.grade && a.grade.key)}" data-fair-total="${Math.round(a.score)}">${Math.round(a.score)}</b><span class="fair-total-sub">/ 100 · ${esc(a.unit || "")}</span>` +
-      (ae ? `<span class="fair-edited">→ 수정 후 <b class="${fairGradeClass(ae.grade && ae.grade.key)}">${Math.round(ae.score)}</b></span>` : "") + `</div>` +
+      `<div class="fair-total"><b class="${fairGradeClass(a.grade && a.grade.key)}" data-fair-total="${Math.round(axisShown(a))}">${Math.round(axisShown(a))}</b><span class="fair-total-sub">/ 100 · ${esc(a.unit || "")}</span>` +
+      (ae ? `<span class="fair-edited">→ 수정 후 <b class="${fairGradeClass(ae.grade && ae.grade.key)}">${Math.round(axisShown(ae))}</b></span>` : "") + `</div>` +
       `<p class="hint">야간 단계에서는 야간 균등만 봅니다. 종합 형평성 점수(근무횟수·주말·원티드·숙련 분산)는 나머지를 짠 뒤에 나옵니다.</p></div>`;
   }
   const total = f.total == null ? "–" : Math.round(f.total);
@@ -5182,10 +5300,10 @@ function renderFairScore() {
   }
   html += `<ul class="fair-axes">`;
   for (const a of f.axes) {
-    const sc = a.score == null ? null : Math.round(a.score);
+    const sc = a.score == null ? null : Math.round(axisShown(a));
     const cls = fairGradeClass(a.grade && a.grade.key);
     const ea = feAxes && feAxes[a.key];
-    const esc2 = ea && ea.score != null ? Math.round(ea.score) : null;
+    const esc2 = ea && ea.score != null ? Math.round(axisShown(ea)) : null;
     html += `<li class="fair-axis" data-fair-axis="${escAttr(a.key)}" title="${escAttr(a.unit || "")}">` +
       `<div class="fair-axis-head"><span class="fair-axis-name">${esc(a.name)}${a.weight !== 1 ? ` <small>×${a.weight}</small>` : ""}</span><b class="${cls}">${sc == null ? "–" : sc}${esc2 != null && esc2 !== sc ? ` <span class="fair-edited-axis">→ ${esc2}</span>` : ""}</b></div>` +
       `<div class="fair-bar"><i class="${cls}" style="width:${sc == null ? 0 : sc}%"></i></div>` +
