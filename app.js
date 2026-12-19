@@ -2412,7 +2412,11 @@ function restoreScroll(pos) {
 async function refreshFragile() {
   if (!ST) return;
   const round = ST.round;
-  FRAGILE = { round, loading: true, done: false, total: 0, cells: {}, t0: Date.now() };
+  // 이 점검은 '이 지도'의 것이다 — 지도가 새로 시작됐거나 비워졌으면(다시 생성 · 문의 파일 열기) 그 자리에서 그만둔다.
+  // 회차 번호만 보면 모자라다: 내 표(1회차)를 점검하는 사이 문의 파일(역시 1회차)을 열면 번호가 같아, 내 명단의 사람을 남의 표에
+  // 계속 물었다 — 받은 화면에 "존재하지 않는 직원입니다"가 뜨고, 그 오류가 새 지도까지 지워 빗금이 안 나왔다(2026-12-19 문의 재현 점검).
+  const mine = { round, loading: true, done: false, total: 0, cells: {}, t0: Date.now() };
+  FRAGILE = mine;
   paintFragile();
   // 사람·반달 단위로 나눠 받는다 — 한 번에 받으면 Worker가 수 초 동안 막혀 그 사이 누른
   // 칸 편집이 기다린다. 조각마다 빗금을 바로 얹어 진행이 보이게 한다.
@@ -2424,7 +2428,7 @@ async function refreshFragile() {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ staff_id: s.id, day_from: d0, day_to: d1 }),
         });
-        if (!ST || ST.round !== round) return;     // 그 사이 다시 생성됐으면 버린다
+        if (!ST || ST.round !== round || FRAGILE !== mine) return;     // 그 사이 다시 생성됐거나 다른 표가 됐으면 버린다
         Object.assign(FRAGILE.cells, part.cells);
         FRAGILE.total = part.total;
         if (part.done) {
@@ -2435,6 +2439,7 @@ async function refreshFragile() {
     }
     FRAGILE.loading = false;
   } catch (e) {
+    if (FRAGILE !== mine) return;      // 낡은 점검의 오류가 새 지도를 지우지 않게
     FRAGILE = null;
   }
   paintFragile();
@@ -2490,12 +2495,18 @@ function paintFragile() {
 }
 
 async function findSwap(sid, day, shift) {
+  const round = ST && ST.round;
+  let found;
   try {
-    SWAP = await api("/api/swap_candidates", {
+    found = await api("/api/swap_candidates", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ staff_id: sid, day, shift }),
     });
   } catch (e) { return; }
+  // 답을 기다리는 사이 '입력 이동'으로 나갔거나 표를 다시 만들었으면 버린다 — 예전에는 표가 없는 채로 패널을 그리다 스크립트 오류가 났고
+  // (무작위 누르기 점검 2026-12-19), 다시 만든 표 위에 지난 표의 맞교환 후보가 뜰 수 있었다.
+  if (!ST || ST.round !== round) return;
+  SWAP = found;
   renderSide();
   paintSwapMarks();
   const sec = $("#swapSec");
@@ -4336,6 +4347,8 @@ async function loadVocFile(file) {
       "문의 파일을 열면 지금 화면의 근무표와 입력 화면 값이 그 문의의 것으로 바뀝니다.\n" +
       "이 브라우저에 저장해 둔 내 설정은 지워지지 않고, 관리자 모드를 끝내면 돌아옵니다.\n\n여시겠습니까?")) return;
   showGenOverlay("문의 파일의 화면을 다시 만드는 중입니다 — 그 사람이 생성한 횟수만큼 다시 계산합니다…");
+  const hadFragile = !!FRAGILE;
+  FRAGILE = null;    // 내 표를 점검하던 것은 여기서 멈춘다 — 표가 문의의 것으로 바뀐 뒤에 내 명단으로 묻지 않게(refreshFragile의 주석)
   try {
     const r = await apiUpload("/api/voc_load", file);
     HL_SID = null;   // 문의의 표는 다른 사람의 표다 — 내 표에서 강조하던 이름이 같은 이름의 남에게 옮겨 붙지 않게
@@ -4378,6 +4391,7 @@ async function loadVocFile(file) {
     renderVocBar();
   } catch (e) {
     /* 반려 사유는 api()가 토스트로 이미 띄웠다 */
+    if (hadFragile && ST) refreshFragile();   // 파일이 반려돼 내 표가 그대로면 멈춘 점검을 다시 시작한다
   } finally {
     hideGenOverlay();
   }
