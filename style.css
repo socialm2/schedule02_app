@@ -975,8 +975,10 @@ button.small { font-size: .75rem; padding: 5px 11px; margin-top: 6px; }
 #tableFullBtn[aria-pressed="true"] { font-weight: 700; }
 /* 원래 화면에서도 눈에 띄게(사용자 2026-12-20: "전체화면 버튼 … 잘 보이게") — 회색 알약이라 범례·수정주의근무와 구분되지 않았다.
    처음에는 야간 단추처럼 강조색 테두리·글자였는데 그래도 안 보였다(같은 날: "이게 달라진 거야? 더 잘 보이게 임티도 하나 넣고 해") — 강조색으로
-   채우고 글자 앞에 🔍를 붙인다(app.js tableFullLabel). 폭이 28px 늘었다 — 1280px 창에서는 아래 @container 규칙이 여백을 좁혀 한 줄을 지킨다. */
-body:not(.table-full) #tableFullBtn { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; padding: 0 11px; }
+   채우고 글자 앞에 네 귀퉁이 그림을 붙이고, 모서리를 덜 둥글게 해 알약들과 모양으로 가른다(열 가지 시안 중 사용자가 고른 2번. 그림은
+   app.js TABLE_FULL_ICON). 폭이 늘었다 — 1280px 창에서는 아래 @container 규칙이 여백을 좁혀 한 줄을 지킨다. */
+body:not(.table-full) #tableFullBtn { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; padding: 0 11px; border-radius: 7px; }
+#tableFullBtn .tf-ico { flex: none; }
 body:not(.table-full) #tableFullBtn:hover, body:not(.table-full) #tableFullBtn:focus-visible { filter: brightness(1.12); box-shadow: 0 0 0 2px var(--accent-soft); }
 @container (min-width: 901px) and (max-width: 960px) { .file-bar .fb-long { display: none; } }
 /* 단추 줄이 다섯이 됐다(2026-12-19 — 야간 단추 오른쪽에 '원티드 우선' 체크, 약 105px). 1280·1366px 창(표 영역 901~1000px)에서 그 체크가
@@ -989,8 +991,8 @@ body:not(.table-full) #tableFullBtn:hover, body:not(.table-full) #tableFullBtn:f
   .file-bar .file-btn.dl::before, .file-bar .file-btn.up::before { content: none; }
 }
 @container (min-width: 901px) and (max-width: 960px) { .out-checks .wf-result .wf-ico { display: none; } }   /* 1280px 창 — 그림 글자 몫(18px)까지 내야 여유가 남는다 */
-/* 같은 1280px 창 — '🔍 전체 화면'을 채우고 이모지를 붙이면서 28px 늘어 단추 줄이 1.5px 넘쳤다(입력①을 올린 화면에서. 예제 값 화면은 파일 줄이
-   달라 안 넘친다 — 캡처를 예제 값으로만 찍고 올렸다가 ui_smoke가 잡았다). 이 폭에서만 단추의 여백과 이모지 사이를 좁힌다(12px). */
+/* 같은 1280px 창 — '전체 화면'을 채우고 그림을 붙이면서 28px 늘어 단추 줄이 1.5px 넘쳤다(입력①을 올린 화면에서. 예제 값 화면은 파일 줄이
+   달라 안 넘친다 — 캡처를 예제 값으로만 찍고 올렸다가 ui_smoke가 잡았다). 이 폭에서만 단추의 여백과 그림 사이를 좁힌다(12px). */
 @container (min-width: 901px) and (max-width: 960px) { body:not(.table-full) #tableFullBtn { padding: 0 6px; gap: 2px; } }
 @container (min-width: 1001px) and (max-width: 1100px) { .file-bar .fb-long { display: none; } }
 /* 파일 줄 아래의 안내("적용 안 한 편집이 있어 …")는 단추 넷의 너비 안에서 줄을 바꾼다 — 한 줄로 길게 서면 그 너비만큼 왼쪽 제목 덩어리가

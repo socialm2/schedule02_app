@@ -3326,9 +3326,13 @@ delegateClick(gridContent, "button[data-view]", (b) => setViewOpt(b.dataset.view
 //     사내 포털의 iframe 안에서는 허락이 없으면 거절된다. 주소창까지 감추려면 F11 — 이 화면과 겹쳐 쓸 수 있다.
 //   · 기억하지 않는다. 입력으로 돌아가거나 다른 표(문의 파일 등)를 열면 풀린다(setResultView).
 let TABLE_FULL = false;
-// 원래 화면의 단추는 돋보기 + 강조색 채움이다(사용자 2026-12-20: "이게 달라진 거야? 더 잘 보이게 임티도 하나 넣고 해" — 테두리만 강조색이던
-// 것은 범례·수정주의근무 옆에서 눈에 안 띄었다). 이모지를 빼거나 테두리만으로 되돌리지 말 것.
-function tableFullLabel() { return TABLE_FULL ? "✕ 전체 화면 닫기 (Esc)" : "🔍 전체 화면"; }
+// 원래 화면의 단추는 네 귀퉁이 그림 + 강조색 채움 + 덜 둥근 네모다(사용자 2026-12-20: "이게 달라진 거야? 더 잘 보이게 임티도 하나 넣고 해" —
+// 테두리만 강조색이던 것은 범례·수정주의근무 옆에서 눈에 안 띄었다. 열 가지 시안 중 "2번으로 적용": 알약들 사이에서 모양으로 갈린다).
+// 그림은 글자(⛶)가 아니라 SVG다 — 그 글자는 기기 글꼴에 따라 빈 네모로 나온다. 그림을 빼거나 테두리만으로·알약으로 되돌리지 말 것.
+const TABLE_FULL_ICON = '<svg class="tf-ico" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false">' +
+  '<path d="M1 4V1h3M8 1h3v3M11 8v3H8M4 11H1V8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function tableFullLabel() { return TABLE_FULL ? "✕ 전체 화면 닫기 (Esc)" : "전체 화면"; }
+function tableFullInner() { return (TABLE_FULL ? "" : TABLE_FULL_ICON) + tableFullLabel(); }
 function tableFullTitle() {
   return TABLE_FULL ? "원래 화면으로 돌아갑니다(Esc) — 파일 받기·되올리기·위반 목록은 원래 화면에 있습니다"
                     : "표만 창 가득 봅니다 — 칸을 눌러 고치는 것은 그대로 됩니다. 한 번 더 누르거나 Esc로 닫습니다(주소창까지 감추려면 F11)";
@@ -3336,7 +3340,7 @@ function tableFullTitle() {
 function tableFullBtn() {
   // 클래스는 .legend-toggle이 아니다 — 그것은 '표 위에 무엇을 얹어 보일지'(범례·수정주의근무) 둘의 이름이고, 화면 점검이 그 둘만 센다.
   return `<button type="button" class="full-toggle" id="tableFullBtn" aria-pressed="${TABLE_FULL ? "true" : "false"}" ` +
-    `title="${escAttr(tableFullTitle())}">${tableFullLabel()}</button>`;
+    `title="${escAttr(tableFullTitle())}">${tableFullInner()}</button>`;
 }
 // 표 위의 적용 줄. 고친 칸이 있을 때만 그린다 — 고칠 때마다 표를 다시 그리므로 늘 지금 개수다. 처음에는 전체 화면에서만 보였는데
 // 원래 화면에서도 표 오른쪽 위에 둔다(사용자 2026-12-19 — 패널의 '수정' 탭 안에만 있으면 다른 탭을 볼 때 적용할 단추가 눈앞에 없다).
@@ -3356,7 +3360,7 @@ function setTableFull(on) {
   document.body.classList.toggle("table-full", on);
   document.documentElement.classList.toggle("table-full-root", on);   // 폰: 페이지째 스크롤을 멈추려면 html도 묶어야 한다(style.css)
   const b = document.getElementById("tableFullBtn");
-  if (b) { b.setAttribute("aria-pressed", on ? "true" : "false"); b.textContent = tableFullLabel(); b.title = tableFullTitle(); }
+  if (b) { b.setAttribute("aria-pressed", on ? "true" : "false"); b.innerHTML = tableFullInner(); b.title = tableFullTitle(); }
   if (pos) { restoreScroll(pos); if (!on) window.scrollTo(0, 0); }   // 폰: 닫으면 표 머리(맨 위)에서 다시 시작한다 — 감춰 둔 것들이 위에 돌아온다
 }
 delegateClick(gridContent, "#tableFullBtn", () => setTableFull(!TABLE_FULL));
