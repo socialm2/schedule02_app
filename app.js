@@ -1343,6 +1343,7 @@ function recomputeStaff() {
 // 둘 다 올라와 있을 때만 의미가 있다(한쪽만 있으면 비교 대상이 없음).
 // 이름이 비슷한 전입·전출 짝 — 같은 사람의 표기만 다른 것(띄어쓰기·괄호 구분)이거나 한 글자 오타일 수 있다.
 // 그대로 만들면 그 사람이 '전출 1명 + 전입 1명'이 되어 잔휴·연속근무·야간 이력이 끊긴 표가 오류 없이 나온다.
+const VOC_ALIAS_NAME = /^직원\d{3,}\p{L}$/u;      // bridge.py _VocAnon이 만드는 가명 — 직원 + 줄 번호 + 이름 끝 글자
 function similarNamePairs(incoming, outgoing) {
   const norm = (n) => String(n).normalize("NFC").replace(/[(（][^)）]*[)）]/g, "").replace(/\s+/g, "").toLowerCase();
   const oneOff = (a, b) => {
@@ -1358,6 +1359,9 @@ function similarNamePairs(incoming, outgoing) {
   const pairs = [];
   for (const a of incoming) for (const b of outgoing) {
     const na = norm(a), nb = norm(b);
+    // 가명끼리는 견주지 않는다 — 문의 파일의 가명(직원001수 · 직원002수)은 번호 한 자리만 다른 것이 보통이라, 관리자 모드로 연 화면에
+    // '한 글자 차이' 경고가 거짓으로 뜬다(2026-12-20 — 그 전의 가명은 두 자리 이상 다르게 만들었다). 진짜로 비슷했던 짝은 문의 파일에 따로 적혀 온다.
+    if (VOC_ALIAS_NAME.test(a) && VOC_ALIAS_NAME.test(b)) continue;
     if (na && (na === nb || oneOff(na, nb))) pairs.push([a, b]);
   }
   return pairs;
@@ -4131,13 +4135,13 @@ function openVocDialog() {
       '<div class="modal-body voc-body">' +
       '<label class="voc-lab" for="vocName">이름</label><input type="text" id="vocName" autocomplete="off" maxlength="40" placeholder="보내는 분 이름">' +
       '<label class="voc-lab" for="vocText">내용</label><textarea id="vocText" rows="6" placeholder="예: 12일 N이 3명이어야 하는데 2명으로 나와요"></textarea>' +
-      '<p class="hint voc-note">지금 입력·근무표·고친 기록이 파일 하나(zip)에 담겨 이 기기에 받아집니다 — 자동으로 보내지지 않습니다. ' +
+      '<p class="hint voc-note">지금 입력·근무표·고친 기록이 파일 하나(.json — 글자로 된 파일, 엑셀 없음)에 담겨 이 기기에 받아집니다 — 자동으로 보내지지 않습니다. ' +
       '<b>문의 파일을 받아서 관리자에게 그대로 전송하세요.</b></p>' +
       // 이름 가리기(2026-11-21) — 무엇이 가려지고 무엇이 안 가려지는지를 받기 전에 말한다. 못 가리는 것을 숨기면 가려진 줄 알고 보낸다.
       // 어떻게 바뀌는지 그대로 적는다(사용자 2026-11-26 "직원 이름은 익명 — 정확히 어떻게 되는지 쓰기") — bridge.py _VocAnon이 하는 대로:
-      // 끝의 번호는 표의 줄 순서(맨 윗줄 001), 그 앞의 두 글자는 이름의 가나다 순서를 지키는 표식이다(2026-12-18 — 그 전에는 번호가 이름 순서라
-      // 표에서 뒤섞여 보였다). 같은 사람은 묶음 안 어디서나 같은 가명.
-      '<p class="hint voc-note" id="vocAnonNote"><b>직원 이름은 익명입니다</b> — 표의 줄 순서대로 번호가 붙어 직원다카001 · 직원가나002 · 직원라마003 …로 바뀌어 들어가고(가운데 두 글자는 사람마다 다른 표식, 내용에 적은 이름 포함), 같은 사람은 파일 안 어디서나 같은 이름입니다. ' +
+      // 번호는 표의 줄 순서(맨 윗줄 001), 끝 글자는 그 사람 이름의 끝 글자다(사용자 2026-12-20: "직원001{이름끝자}" — 그 전의 가운데 두 글자
+      // 표식은 엔진이 동점을 이름 순으로 가르던 때의 것이라 뺐다). 같은 사람은 파일 안 어디서나 같은 가명.
+      '<p class="hint voc-note" id="vocAnonNote"><b>직원 이름은 익명입니다</b> — 표의 줄 순서대로 번호가 붙어 직원001수 · 직원002현 · 직원003우 …로 바뀌어 들어가고(끝 글자는 그 사람 이름의 끝 글자, 내용에 적은 이름 포함), 같은 사람은 파일 안 어디서나 같은 이름입니다. ' +
       '보내는 분 이름은 그대로이고, 엑셀의 다른 시트·메모에 따로 적은 이름은 가려지지 않습니다.</p>' +
       '<p class="voc-msg" id="vocMsg" role="status"></p>' +
       '<div class="voc-actions"><button class="primary" data-voc="make">문의 파일 받기</button></div>' +
@@ -4163,7 +4167,7 @@ async function makeVocFile() {
   msg.textContent = "만드는 중…";
   try {
     const file = await apiDownloadVoc({ report: { name, text }, client: vocClientInfo() });
-    msg.textContent = `받았습니다 — ${file} · 직원 이름은 익명(직원다카001 …)으로 바꿨습니다. 이 파일을 관리자에게 그대로 전송해 주세요(메일 등).`;
+    msg.textContent = `받았습니다 — ${file} · 직원 이름은 익명(직원001수 …)으로 바꿨습니다. 이 파일을 관리자에게 그대로 전송해 주세요(메일 등).`;
   } catch (e) {
     msg.textContent = "문의 파일을 만들지 못했습니다: " + ((e && e.message) || e);
   }
@@ -4302,7 +4306,7 @@ function openVocGate() {
       vocGateUnlocked = true;
       ADMIN_PW = vocPwNorm(pw.value);
       pw.disabled = true;
-      document.getElementById("vocGateMsg").textContent = "확인됐습니다 — 받은 문의 파일(zip)을 열어 그 화면을 다시 보거나, 보고서를 받을 수 있습니다.";
+      document.getElementById("vocGateMsg").textContent = "확인됐습니다 — 받은 문의 파일(.json, 예전 것은 .zip)을 열어 그 화면을 다시 보거나, 보고서를 받을 수 있습니다.";
       if (!ADMIN_OK) { ADMIN_OK = true; if (ST && ST.report) renderSide(); }
       document.getElementById("vocGateOk").textContent = "문의 파일 열기";
       document.getElementById("vocGateReports").hidden = false;
@@ -5134,7 +5138,7 @@ function renderSide() {
   html += `<div class="side-sec side-exp"><h3>도움말 · 기타</h3><div class="exp-list">` +
     // 문의는 적용 안 한 편집이 있어도 받을 수 있다(그 편집까지 담긴다).
     `<button class="exp-item" id="expVocBtn" onclick="openVocDialog()" ` +
-      `title="이름과 내용을 적으면 지금 입력·출력·고친 기록이 파일 하나(zip)로 받아집니다 — 이 기기에 저장만 됩니다">` +
+      `title="이름과 내용을 적으면 지금 입력·근무표·고친 기록이 파일 하나(.json)로 받아집니다 — 이 기기에 저장만 됩니다">` +
       `<span class="exp-name">문의하기</span><span class="exp-go" aria-hidden="true">⬇</span></button>` +
     // 월간 보고서 — 누구나 받는다(2026-12-09). 적용 안 한 편집이 있거나 야간만 보는 중이면 못 받는 것은 출력①②와 같다(그때는 잠긴 채로 이유를 적는다).
     `<button class="exp-item" id="expMagBtn" onclick="if (confirmDownloadWithViolations()) downloadMagazine()"${hasPending || ST.night_stage ? " disabled" : ""} ` +
@@ -5143,7 +5147,7 @@ function renderSide() {
           : "검증·일별 인원·주말 명단·사람별 집계·부담·원티드·고정 칸·야간·점수표·처리 기록을 한 파일(HTML)에 — 열어서 인쇄하면 PDF"}">` +
         `<span class="exp-name">월간 보고서 받기${hasPending || ST.night_stage ? ' <small class="exp-lock">잠김</small>' : ""}</span><span class="exp-go" aria-hidden="true">⬇</span></button>` +
     `<button class="exp-item" id="expAdminBtn" onclick="openVocGate()" ` +
-      `title="받은 문의 파일(zip)을 올려 그 사람이 보던 화면을 다시 보거나 보고서를 받습니다 — 비밀번호가 필요합니다">` +
+      `title="받은 문의 파일(.json, 예전 것은 .zip)을 올려 그 사람이 보던 화면을 다시 보거나 보고서를 받습니다 — 비밀번호가 필요합니다">` +
       `<span class="exp-name">관리자 모드</span></button>` +
     (adminOn
       // 보고서 받기 — 개발·검증 보고서 묶음(openReportsGate). 관리자 비밀번호를 통과했으면 그 비밀번호로 열려 다시 묻지 않는다(2026-12-09).
