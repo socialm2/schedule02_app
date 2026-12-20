@@ -3322,7 +3322,7 @@ delegateClick(gridContent, "button[data-view]", (b) => setViewOpt(b.dataset.view
 //     사내 포털의 iframe 안에서는 허락이 없으면 거절된다. 주소창까지 감추려면 F11 — 이 화면과 겹쳐 쓸 수 있다.
 //   · 기억하지 않는다. 입력으로 돌아가거나 다른 표(문의 파일 등)를 열면 풀린다(setResultView).
 let TABLE_FULL = false;
-function tableFullLabel() { return TABLE_FULL ? "✕ 전체 화면 닫기" : "전체 화면"; }
+function tableFullLabel() { return TABLE_FULL ? "✕ 전체 화면 닫기 (Esc)" : "전체 화면"; }
 function tableFullTitle() {
   return TABLE_FULL ? "원래 화면으로 돌아갑니다(Esc) — 파일 받기·되올리기·위반 목록은 원래 화면에 있습니다"
                     : "표만 창 가득 봅니다 — 칸을 눌러 고치는 것은 그대로 됩니다. 한 번 더 누르거나 Esc로 닫습니다(주소창까지 감추려면 F11)";

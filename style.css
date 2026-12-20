@@ -973,6 +973,10 @@ button.small { font-size: .75rem; padding: 5px 11px; margin-top: 6px; }
      (11-22에 17px이 모자라 한 번 떨어졌던 자리다. 이번에는 단추 하나 몫 62px이 모자란다).
    · 360px 폰에서는 1px이 모자라 단추 사이를 1px 좁힌다. */
 #tableFullBtn[aria-pressed="true"] { font-weight: 700; }
+/* 원래 화면에서도 눈에 띄게(사용자 2026-12-20: "전체화면 버튼 … 잘 보이게") — 회색 알약이라 범례·수정주의근무와 구분되지 않았다.
+   야간 단추와 같은 강조색 테두리·글자로 '누르면 화면이 바뀌는 단추' 무리에 넣는다. 글자 폭은 그대로라 1280·1366px 한 줄 규칙은 안 건드린다. */
+body:not(.table-full) #tableFullBtn { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+body:not(.table-full) #tableFullBtn:hover, body:not(.table-full) #tableFullBtn:focus-visible { background: var(--accent); color: var(--on-accent); }
 @container (min-width: 901px) and (max-width: 960px) { .file-bar .fb-long { display: none; } }
 /* 단추 줄이 다섯이 됐다(2026-12-19 — 야간 단추 오른쪽에 '원티드 우선' 체크, 약 105px). 1280·1366px 창(표 영역 901~1000px)에서 그 체크가
    혼자 다음 줄로 떨어지지 않도록 파일 단추의 화살표를 빼고 여백을 좁힌다(1024px 창이 이미 그렇게 한다 — 색으로 무게는 그대로 갈린다).
@@ -1670,6 +1674,23 @@ body.table-full #nextMonthCard, body.table-full .upload-branch, body.table-full 
 body.table-full .out-sub { display: inline-flex; }   /* 폰에서 풀어 둔 묶음(display:contents)을 다시 한 줄로 */
 body.table-full #tableFullBtn { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 body.table-full .full-pend { justify-content: flex-start; padding: 6px 10px; }   /* 전체 화면에서는 예전 자리(왼쪽) 그대로 */
+/* 전체 화면은 근무표만(사용자 2026-12-20: "근무표만 전체화면으로 바꾸고 잘 보이게 디자인 바꿔줘"). 표 위에는 병동·연월 한 줄,
+   되돌리기, 오른쪽 끝의 닫기 단추만 남긴다 — 범례·수정주의근무·야간·원티드 우선 단추는 닫아야 보인다. 적용 줄(.full-pend)·야간 띠·
+   이름 강조 줄·문의 띠·예제 값 줄은 그대로 남긴다(고친 칸을 적용할 길과 '무엇을 보고 있는지'는 감추면 안 된다).
+   표는 키운다 — 글자 13px·칸 높이 30px·칸 너비 32px 이상, 넓은 창에서는 창 너비를 다 채운다. 줄을 따라 읽기 쉽게 이름 칸에 줄 강조를 준다. */
+body.table-full .out-sub { display: flex; flex-wrap: wrap; align-items: center; width: 100%; gap: 4px 10px; }
+body.table-full .out-checks { flex: 1 1 auto; justify-content: flex-end; }
+body.table-full .out-checks > .legend-toggle, body.table-full .out-checks > .night-enter, body.table-full .out-checks > .wf-result,
+body.table-full #legendFold { display: none !important; }
+body.table-full .out-checks #tableFullBtn { order: 99; height: 30px; padding: 0 14px; font-size: .8125rem; border-radius: 8px; }
+body.table-full .output-subtitle { font-size: .875rem; font-weight: 700; color: var(--ink); }
+body.table-full table.grid { font-size: .8125rem; }
+body.table-full table.grid th { padding: 5px 4px; font-size: .78125rem; }
+body.table-full table.grid td { min-width: 32px; height: 30px; }
+body.table-full table.grid td.cell span { line-height: 30px; font-weight: 600; }
+body.table-full table.grid td.nm { padding: 3px 12px; font-size: .8125rem; }
+body.table-full table.grid tbody tr:hover > td.nm { box-shadow: inset 4px 0 0 var(--accent); }
+@media (min-width: 1500px) { body.table-full table.grid { min-width: 100%; } }
 .full-pend .fp-count { margin-right: 4px; }
 .full-pend button { margin: 0; min-height: 30px; padding: 4px 12px; border-radius: 8px; font-weight: 700; font-size: .8125rem; }
 .full-pend button.alt { background: var(--card); color: var(--accent); }
